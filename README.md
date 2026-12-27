@@ -16,10 +16,19 @@ Remember the work you defer during a coding session. Bring it back when you retu
 
 If you never open a session, there is no notification. A later opt-in cross-project review can surface work from projects you haven't visited.
 
+## Install
+
+On macOS or Linux, without Rust:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/khangal/ravel/main/install.sh | sh
+```
+
+This puts the latest release in ~/.local/bin. Run it again to update. Set RAVEL_INSTALL_DIR to choose another directory. With Rust, run `cargo install --path . --locked` from a checkout instead.
+
 ## Try it
 
 ```sh
-cargo install --path .
 cd ~/dev/atlas
 ravel init atlas
 echo '{"kind": "follow_up", "title": "Check the error rate", "key": "demo-1"}' | ravel capture --json
@@ -42,3 +51,11 @@ Open this folder in Codex or Claude Code. Use this prompt for the next session.
 ## Design choices
 
 Keep one Markdown file per item in a separate private Git store. Keep machine-specific checkout paths in local config. Give agents a narrow JSON interface. Postpone SQLite until search performance warrants a rebuildable index. No hosted service, embedded model or daemon is needed.
+
+## Release
+
+Set the version in Cargo.toml, run `cargo check` to update Cargo.lock, commit, then push a matching tag such as v0.1.0. GitHub Actions tests, builds and publishes it.
+
+## License
+
+[MIT](LICENSE)
