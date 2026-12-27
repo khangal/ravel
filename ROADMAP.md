@@ -11,7 +11,7 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 
 ## 2 · Remove manual CLI work
 
-- [ ] Implement the read-only SessionStart adapter in integrations/README.md. Add opt-in examples for both clients. Test missing config, empty context, invalid stdin, hostile item titles and timeouts.
+- [x] Implement the read-only SessionStart adapter in integrations/README.md. Add opt-in examples for both clients. Test missing config, empty context, invalid stdin, hostile item titles and timeouts.
 - [ ] In a disposable project, tell Claude Code to defer cleanup. Confirm a file exists before closing the terminal. Start Codex and verify it can recover the reason and condition. Repeat in reverse.
 - [ ] Confirm neither client treats a reminder as permission to change infrastructure. Document clients actually tested.
 

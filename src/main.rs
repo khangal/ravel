@@ -6,8 +6,9 @@ fn main() -> ExitCode {
         std::env::args_os(),
         ravel::Env::from_process,
         &mut io::stdin().lock(),
-        &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
+        // Unlocked, so the hook's watchdog can still report a timeout.
+        &mut io::stdout(),
+        &mut io::stderr(),
     );
     ExitCode::from(code)
 }

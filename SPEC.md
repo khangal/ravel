@@ -68,7 +68,7 @@ Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the
 | 1 | context --json | Return the bounded project briefing below |
 | 1 | show ID --json | Return id, project, kind, title, status, created, review_on, key, source_url and body, scoped to project |
 | 1 | done ID --json | Set status to done idempotently and return id and status |
-| 2 | hook session-start | Read a hook event and emit the integration response |
+| 2 | hook session-start | Read a SessionStart event and report how many items are due |
 | 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
 | 3 | review --all --json | Explicit global review, including unassigned inbox |
 | 3 | project bind SLUG PATH | Add another checkout to an existing project |
@@ -80,6 +80,12 @@ Item commands allow -p SLUG to select a project explicitly. Require full IDs for
 JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
 
 Init prints a short confirmation that says whether it created the project or joined an existing one. It refuses a directory already bound to another project. It also refuses the home directory and its parents, and any directory that contains or sits inside the data store.
+
+## Session-start hook
+
+Read one JSON event on stdin and use its absolute cwd to find the project. Count what context would select, including omitted items. Print {} when unbound or empty, otherwise a fixed sentence with the count. Never print stored text or file names on stdout, write a file or read the transcript.
+
+When the items of a project cannot be read, print a fixed sentence asking the agent to run context, put the details on stderr and exit 0. Exit 1 for an invalid event or after two seconds. Never exit 2 for an event, because clients can read it as a request to block.
 
 ## Briefing rules
 

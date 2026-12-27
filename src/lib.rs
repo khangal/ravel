@@ -6,6 +6,7 @@ mod config;
 mod env;
 mod error;
 mod files;
+mod hook;
 mod record;
 mod store;
 
@@ -27,7 +28,26 @@ use store::Project;
 pub use env::Env;
 pub use error::{Error, Result};
 
-const MAX_CAPTURE: u64 = 1024 * 1024;
+const MAX_INPUT: u64 = 1024 * 1024;
+
+const CAPTURE_HELP: &str = r#"Fields (only title is required):
+  title       One line
+  kind        follow_up, inbox, reference or decision (default: inbox)
+  body        Markdown: the reason, conditions and context
+  review_on   YYYY-MM-DD, the first day to bring it up (follow_up only)
+  key         Makes a retry of the same request safe
+  source_url  A related http or https link
+
+Example:
+  ravel capture --json <<'JSON'
+  {
+    "kind": "follow_up",
+    "title": "Review blue deployment before removal",
+    "body": "Blue is the rollback target. Check error rates first.",
+    "review_on": "2026-12-30",
+    "key": "atlas-rollout-42-blue"
+  }
+  JSON"#;
 
 /// Remember deferred work and bring it back in the next session.
 #[derive(Parser)]
@@ -42,6 +62,7 @@ enum Command {
     /// Create a project if absent and bind the current directory to it
     Init { slug: String },
     /// Save one item from a JSON object on stdin
+    #[command(after_help = CAPTURE_HELP)]
     Capture {
         #[command(flatten)]
         scope: Scope,
@@ -63,6 +84,17 @@ enum Command {
         #[command(flatten)]
         scope: Scope,
     },
+    /// Answer a coding agent's hook event from stdin
+    Hook {
+        #[command(subcommand)]
+        event: HookEvent,
+    },
+}
+
+#[derive(Subcommand)]
+enum HookEvent {
+    /// Tell a new session how many items are due, without changing anything
+    SessionStart,
 }
 
 #[derive(clap::Args)]
@@ -131,6 +163,9 @@ fn execute(
             project.complete(&id)?;
             json!({"id": id, "status": Status::Done})
         }
+        Command::Hook {
+            event: HookEvent::SessionStart,
+        } => session_start(env, stdin, warnings)?,
     };
     Ok(output.to_string())
 }
@@ -176,15 +211,7 @@ fn init(env: &Env, slug: &str, warnings: &mut Vec<String>) -> Result<String> {
 }
 
 fn capture(env: &Env, project: &Project, stdin: &mut dyn Read) -> Result<Value> {
-    let mut input = Vec::new();
-    stdin
-        .take(MAX_CAPTURE + 1)
-        .read_to_end(&mut input)
-        .map_err(|e| Error::storage(format!("cannot read stdin: {e}")))?;
-    if input.len() as u64 > MAX_CAPTURE {
-        return Err(Error::invalid("capture is larger than 1 MiB"));
-    }
-    let content = Capture::from_json(&input).map_err(Error::Invalid)?;
+    let content = Capture::from_json(&read_input(stdin)?).map_err(Error::Invalid)?;
 
     let _lock = files::lock(&env.config_dir)?;
     if let Some(key) = &content.key {
@@ -211,6 +238,18 @@ fn capture(env: &Env, project: &Project, stdin: &mut dyn Read) -> Result<Value> 
     Ok(receipt(project, &item, true))
 }
 
+fn read_input(stdin: &mut dyn Read) -> Result<Vec<u8>> {
+    let mut input = Vec::new();
+    stdin
+        .take(MAX_INPUT + 1)
+        .read_to_end(&mut input)
+        .map_err(|e| Error::storage(format!("cannot read stdin: {e}")))?;
+    if input.len() as u64 > MAX_INPUT {
+        return Err(Error::invalid("input is larger than 1 MiB"));
+    }
+    Ok(input)
+}
+
 fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
     json!({
         "id": item.id,
@@ -222,18 +261,49 @@ fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
 }
 
 fn context(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Value> {
-    let (today, tz) = (env.now.date(), env.now.time_zone());
-    if tz.is_unknown() {
+    if env.now.time_zone().is_unknown() {
         warnings.push("cannot detect the local time zone, using UTC dates".into());
     }
     let briefing = match select_project(env, scope, warnings)? {
-        Some(project) => {
-            let items = project.scan()?.complete(&project.slug)?;
-            Briefing::select(&project.slug, &items, today, tz)
-        }
-        None => Briefing::empty(today),
+        Some(project) => brief(env, &project)?,
+        None => Briefing::empty(env.now.date()),
     };
     Ok(json!(briefing))
+}
+
+fn brief(env: &Env, project: &Project) -> Result<Briefing> {
+    let items = project.scan()?.complete(&project.slug)?;
+    Ok(Briefing::select(
+        &project.slug,
+        &items,
+        env.now.date(),
+        env.now.time_zone(),
+    ))
+}
+
+/// Report only a count, for the directory named in the event.
+fn session_start(env: &Env, stdin: &mut dyn Read, warnings: &mut Vec<String>) -> Result<Value> {
+    let _watchdog = hook::Watchdog::start();
+    // Clients can read exit status 2 as a request to block, so never use it.
+    let input = read_input(stdin).map_err(|e| Error::storage(e.to_string()))?;
+    let dir = hook::session_dir(&input).map_err(Error::Storage)?;
+    let dir = fs::canonicalize(&dir).map_err(|e| Error::io("open", &dir, &e))?;
+
+    let due = match project_at(env, &dir, warnings) {
+        Ok(Some(project)) => {
+            brief(env, &project).map(|briefing| briefing.items.len() + briefing.omitted)
+        }
+        Ok(None) => Ok(0),
+        Err(e) => Err(e),
+    };
+    Ok(match due {
+        Ok(0) => json!({}),
+        Ok(count) => hook::reminder(count),
+        Err(e) => {
+            warnings.push(e.to_string());
+            hook::unreadable()
+        }
+    })
 }
 
 fn show(project: &Project, id: &str) -> Result<Value> {
@@ -267,9 +337,14 @@ fn select_project(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result
             None => Err(Error::invalid(format!("no project named {slug}"))),
         };
     }
+    project_at(env, &resolve(&env.cwd), warnings)
+}
+
+/// The project bound to a canonical directory or its nearest bound parent.
+fn project_at(env: &Env, dir: &Path, warnings: &mut Vec<String>) -> Result<Option<Project>> {
     let mut config = Config::load(&env.config_dir, &env.home)?;
     warnings.append(&mut config.warnings);
-    let Some(slug) = config.project_for(&resolve(&env.cwd)) else {
+    let Some(slug) = config.project_for(dir) else {
         return Ok(None);
     };
     match Project::open(&env.data_dir, slug)? {

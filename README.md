@@ -2,7 +2,7 @@
 
 Remember the work you defer during a coding session. Bring it back when you return to the project, even if you switch agents or machines.
 
-**Milestone 1 works** · init, capture, context, show and done are built and tested. Session hooks, search, cross-project review and sync are not.
+**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. Search, cross-project review and sync are not built.
 
 ## The first workflow
 

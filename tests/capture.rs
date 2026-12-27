@@ -219,3 +219,18 @@ fn a_held_lock_fails_instead_of_writing() {
         "reading needs no lock"
     );
 }
+
+#[test]
+fn the_example_given_to_agents_is_accepted() {
+    let home = TestHome::new();
+    let atlas = home.project("atlas");
+    let instructions = include_str!("../integrations/agent-instructions.md");
+    let (_, rest) = instructions
+        .split_once("ravel capture --json <<'JSON'\n")
+        .unwrap();
+    let (example, _) = rest.split_once("\nJSON\n").unwrap();
+    assert_eq!(
+        home.ravel(&atlas, &["capture", "--json"], example).json()["created_new"],
+        true
+    );
+}
