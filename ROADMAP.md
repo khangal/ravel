@@ -1,0 +1,32 @@
+# Roadmap
+
+## 1 · Prove the handoff
+
+- [ ] Initialize a Rust binary. Implement init, capture, context, show and done per SPEC.md.
+- [ ] Pass the deployment scenario in fixtures/README.md with no network or provider dependencies.
+- [ ] Test repeated init, concurrent capture retries, missing scope, nested checkout selection and unrelated projects. Reject path traversal and malformed records.
+- [ ] Verify done preserves notes, Unicode, unknown fields and line endings. Confirm a missing date produces an immediately eligible follow-up.
+
+Exit when a fresh process can retrieve Monday's saved context on Wednesday and completion stops the reminder. Hook installation is a later milestone.
+
+## 2 · Remove manual CLI work
+
+- [ ] Implement the read-only SessionStart adapter in integrations/README.md. Add opt-in examples for both clients. Test missing config, empty context, invalid stdin, hostile item titles and timeouts.
+- [ ] In a disposable project, tell Claude Code to defer cleanup. Confirm a file exists before closing the terminal. Start Codex and verify it can recover the reason and condition. Repeat in reverse.
+- [ ] Confirm neither client treats a reminder as permission to change infrastructure. Document clients actually tested.
+
+## 3 · Remember loose ends across projects
+
+- [ ] Add unbound inbox capture, project bind, search and explicit review --all. Implement a second binding for an existing project on a different machine.
+- [ ] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
+- [ ] Test five-item cap, omitted count and local date boundaries in Asia/Ulaanbaatar. Keep cross-project review opt-in.
+
+## 4 · Sync without touching source code
+
+- [ ] Implement validate and sync. Use a local bare remote and two temporary clones. Verify offline writes, independent additions, divergent edits to one title and rejected pushes.
+- [ ] Verify the source repository's index, current branch and working tree remain unchanged. Test a merge that introduces duplicate retry keys.
+- [ ] Smoke-test with dummy data on both Macs before relying on it for work.
+
+## Later
+
+Consider snoozing, a scheduled personal digest for inactive projects and a rebuildable SQLite search cache after observing actual use. Avoid storing full chat transcripts by default.

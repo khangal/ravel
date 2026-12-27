@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/REPLACE/WITH/ABSOLUTE/PATH/ravel hook session-start",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

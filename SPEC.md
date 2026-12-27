@@ -1,0 +1,76 @@
+# Ravel v1 contract
+
+## Capture immediately
+
+The agent interprets natural language. Ravel accepts explicit fields and persists them locally before acknowledging success. Saving a follow-up grants no permission to perform it. Date-only reminders use the current machine's local calendar. A reminder is the earliest day to bring something up. It is neither a deadline nor proof that a condition has passed.
+
+### Intended calls from an agent
+
+Run init once from the checkout. The remaining calls are the agent's responsibility.
+
+```sh
+ravel init atlas
+ravel capture --json <<'JSON'
+{
+  "kind": "follow_up",
+  "title": "Review blue deployment before removal",
+  "body": "Blue is the rollback target. Check green error rates before deciding whether to remove blue.",
+  "review_on": "2026-12-30",
+  "key": "atlas-rollout-42-blue"
+}
+JSON
+ravel context --json
+```
+
+Use JSON on stdin for arbitrary text. Pass titles, URLs and notes as data without interpolating them into shell commands. Use one record for each independently completable action. If a date is uncertain, preserve the condition in the body and leave review_on absent. Never invent a timestamp, issue URL or deployment ID.
+
+## Files
+
+Use absolute XDG_CONFIG_HOME and XDG_DATA_HOME when set. Fallbacks on macOS and Linux follow.
+
+| Location | Contents |
+| --- | --- |
+| ~/.config/ravel/config.toml | Local bindings, outside Git |
+| ~/.local/share/ravel/projects/<slug>/project.toml | Project identity |
+| ~/.local/share/ravel/projects/<slug>/items/<uuid>.md | Items of every kind and state |
+| ~/.local/share/ravel/inbox/<uuid>.md | Unassigned captures, introduced in milestone 3 |
+
+Use immutable lowercase slugs matching [a-z0-9][a-z0-9_-]* in v1. A slug identifies the same project across machines. A checkout path never appears in a synced record. Use canonical lowercase UUIDv7 for item IDs. See fixtures for exact serialization.
+
+An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are review_on (quoted YYYY-MM-DD), key and source_url. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF.
+
+| Kind | Purpose | Example |
+| --- | --- | --- |
+| follow_up | Bring back an action or check | Verify rollout before cleanup |
+| inbox | Preserve a loose remark | Someone mentioned a migration risk |
+| reference | Keep an issue or document findable | Link to another team's issue |
+| decision | Preserve a choice and rationale | Keep blue for rollback |
+
+Status is open or done. Default open. Completed items stay in place. A missing kind defaults to inbox on capture. Reject duplicate YAML keys, invalid dates, mismatched IDs, unsupported versions and empty titles. Never silently normalize broken input.
+
+## Commands by milestone
+
+| Stage | Command | Behavior |
+| --- | --- | --- |
+| 1 | init SLUG | Create project if absent and bind current directory. Repeat safely |
+| 1 | capture --json | Read one object on stdin and return id, project, created_new and review_on |
+| 1 | context --json | Return the bounded project briefing below |
+| 1 | show ID --json | Return full item including body, scoped to project |
+| 1 | done ID --json | Set status to done idempotently and return id and status |
+| 2 | hook session-start | Read a hook event and emit the integration response |
+| 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
+| 3 | review --all --json | Explicit global review, including unassigned inbox |
+| 3 | project bind SLUG PATH | Add another checkout to an existing project |
+| 4 | validate --all | Check all metadata and records before synchronization |
+| 4 | sync | Explicit sync of the private data repository |
+
+Item commands allow -p SLUG to select a project explicitly. Require full IDs for writes. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. Changed content under the same key is an error. Without a key every capture is distinct.
+
+JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data.
+
+## Briefing rules
+
+1. Select open follow-ups with review_on absent or on/before the local date. Sort dated items earliest first, then undated by creation time. Break ties by ID.
+2. Append open inbox entries at least three local calendar days old, oldest first. Exclude decisions, references and all done records. Global review applies the same rules across projects and includes every unassigned open inbox entry immediately.
+3. Return at most five records with id, kind, title and review_on. Limit titles to 160 Unicode characters. Return project, as_of, items and omitted count. Global review adds a project field per record. Fetch body via show only when needed. Search returns an items array with id, title, kind, status and source_url.
+4. Reading never marks items seen or done. A due item stays eligible on every new session until completed. Agents should mention it once per session. Context never fetches Git or contacts an external service.
