@@ -2,7 +2,7 @@
 
 Remember the work you defer during a coding session. Bring it back when you return to the project, even if you switch agents or machines.
 
-**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. Search, cross-project review and sync are not built.
+**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. The cross-project views, projects and review, are built. Search, the unassigned inbox and sync are not.
 
 ## The first workflow
 
@@ -14,7 +14,7 @@ Remember the work you defer during a coding session. Bring it back when you retu
 | Wednesday or your next visit | Codex opens the same project and says, “Blue is still the rollback target. Check the error rate before deciding whether to remove it.” |
 | After verification | You decide what to do. The agent marks the follow-up done and the reminder stops appearing. An outcome worth keeping is saved as a decision. |
 
-If you never open a session, there is no notification. A later opt-in cross-project review can surface work from projects you haven't visited.
+If you never open a session, there is no notification. Run `ravel review --all` to see work from projects you haven't visited.
 
 ## Install
 
@@ -36,6 +36,13 @@ ravel context --json
 ravel done ID --json
 ```
 
+To look across all projects:
+
+```sh
+ravel projects        # every project with its due and open items
+ravel review --all    # everything due, grouped by project
+```
+
 ## Start development
 
 Open this folder in Codex or Claude Code. Use this prompt for the next session.
@@ -54,7 +61,12 @@ Keep one Markdown file per item in a separate private Git store. Keep machine-sp
 
 ## Release
 
-Set the version in Cargo.toml, run `cargo check` to update Cargo.lock, commit, then push a matching tag such as v0.1.0. GitHub Actions tests, builds and publishes it.
+Set the version in Cargo.toml, run `cargo check` to update Cargo.lock, commit, then push a matching tag. Nothing runs on GitHub until you start it:
+
+```sh
+gh workflow run ci.yml                # test and build main, publish nothing
+gh workflow run ci.yml --ref v0.1.0   # test, build and publish that tag
+```
 
 ## License
 

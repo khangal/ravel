@@ -70,6 +70,13 @@ impl Config {
             .map(|b| b.slug.as_str())
     }
 
+    /// Every bound directory that exists on this machine.
+    pub fn bindings(&self) -> impl Iterator<Item = (&str, &Path)> {
+        self.bindings
+            .iter()
+            .map(|b| (b.slug.as_str(), b.root.as_path()))
+    }
+
     /// Add a binding and save, leaving comments and unknown settings alone.
     pub fn bind(&mut self, slug: &str, root: &Path) -> Result<()> {
         let text = root

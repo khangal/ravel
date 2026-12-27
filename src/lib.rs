@@ -7,6 +7,7 @@ mod env;
 mod error;
 mod files;
 mod hook;
+mod overview;
 mod record;
 mod store;
 
@@ -22,6 +23,7 @@ use uuid::{NoContext, Uuid};
 
 use briefing::Briefing;
 use config::Config;
+use overview::Survey;
 use record::{Capture, Item, Status};
 use store::Project;
 
@@ -84,6 +86,21 @@ enum Command {
         #[command(flatten)]
         scope: Scope,
     },
+    /// List every project with its due and open items
+    Projects {
+        /// Print one JSON object instead of a table
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show what is due in every project
+    Review {
+        /// Confirm that this looks beyond the current project
+        #[arg(long, required = true)]
+        all: bool,
+        /// Print one JSON object instead of text
+        #[arg(long)]
+        json: bool,
+    },
     /// Answer a coding agent's hook event from stdin
     Hook {
         #[command(subcommand)]
@@ -133,7 +150,7 @@ pub fn run(
         let _ = writeln!(stderr, "ravel: warning: {warning}");
     }
     let result = result.and_then(|output| {
-        writeln!(stdout, "{output}")
+        writeln!(stdout, "{}", output.trim_end())
             .and_then(|()| stdout.flush())
             .map_err(|e| Error::storage(format!("cannot write output: {e}")))
     });
@@ -163,6 +180,8 @@ fn execute(
             project.complete(&id)?;
             json!({"id": id, "status": Status::Done})
         }
+        Command::Projects { json } => return projects(env, json, warnings),
+        Command::Review { all: _, json } => return review(env, json, warnings),
         Command::Hook {
             event: HookEvent::SessionStart,
         } => session_start(env, stdin, warnings)?,
@@ -261,9 +280,7 @@ fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
 }
 
 fn context(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Value> {
-    if env.now.time_zone().is_unknown() {
-        warnings.push("cannot detect the local time zone, using UTC dates".into());
-    }
+    warn_unknown_zone(env, warnings);
     let briefing = match select_project(env, scope, warnings)? {
         Some(project) => brief(env, &project)?,
         None => Briefing::empty(env.now.date()),
@@ -304,6 +321,40 @@ fn session_start(env: &Env, stdin: &mut dyn Read, warnings: &mut Vec<String>) ->
             hook::unreadable()
         }
     })
+}
+
+fn projects(env: &Env, json: bool, warnings: &mut Vec<String>) -> Result<String> {
+    let (config, survey) = survey(env, warnings)?;
+    let projects = survey.projects(&config, env.now.date(), env.now.time_zone());
+    Ok(if json {
+        json!(projects).to_string()
+    } else {
+        projects.text(&resolve(&env.home))
+    })
+}
+
+fn review(env: &Env, json: bool, warnings: &mut Vec<String>) -> Result<String> {
+    let (_, survey) = survey(env, warnings)?;
+    let (today, tz) = (env.now.date(), env.now.time_zone());
+    Ok(if json {
+        json!(survey.review(today, tz)).to_string()
+    } else {
+        survey.review_text(today, tz)
+    })
+}
+
+fn survey(env: &Env, warnings: &mut Vec<String>) -> Result<(Config, Survey)> {
+    warn_unknown_zone(env, warnings);
+    let mut config = Config::load(&env.config_dir, &env.home)?;
+    warnings.append(&mut config.warnings);
+    let survey = Survey::read(&env.data_dir, &config, warnings)?;
+    Ok((config, survey))
+}
+
+fn warn_unknown_zone(env: &Env, warnings: &mut Vec<String>) {
+    if env.now.time_zone().is_unknown() {
+        warnings.push("cannot detect the local time zone, using UTC dates".into());
+    }
 }
 
 fn show(project: &Project, id: &str) -> Result<Value> {

@@ -22,6 +22,24 @@ pub fn check_slug(slug: &str) -> Result<()> {
     )))
 }
 
+/// The names of all project directories, readable or not.
+pub fn list(data_dir: &Path) -> Result<Vec<String>> {
+    let dir = data_dir.join("projects");
+    if !is_real_dir(&dir)? {
+        return Ok(Vec::new());
+    }
+    let failed = |e: io::Error| Error::io("read", &dir, &e);
+    let mut names = Vec::new();
+    for entry in fs::read_dir(&dir).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with('.') && !entry.file_type().map_err(failed)?.is_file() {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
 pub struct Project {
     pub slug: String,
     dir: PathBuf,

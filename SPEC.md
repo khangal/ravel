@@ -70,7 +70,8 @@ Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the
 | 1 | done ID --json | Set status to done idempotently and return id and status |
 | 2 | hook session-start | Read a SessionStart event and report how many items are due |
 | 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
-| 3 | review --all --json | Explicit global review, including unassigned inbox |
+| 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
+| 3 | review --all [--json] | Explicit global review, including unassigned inbox once unbound capture exists |
 | 3 | project bind SLUG PATH | Add another checkout to an existing project |
 | 4 | validate --all | Check all metadata and records before synchronization |
 | 4 | sync | Explicit sync of the private data repository |
@@ -80,6 +81,14 @@ Item commands allow -p SLUG to select a project explicitly. Require full IDs for
 JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
 
 Init prints a short confirmation that says whether it created the project or joined an existing one. It refuses a directory already bound to another project. It also refuses the home directory and its parents, and any directory that contains or sits inside the data store.
+
+## Views across projects
+
+Projects and review read every project in the store, from any directory. They are for explicit requests only. Context and the hook never include another project. Projects returns as_of, projects and unreadable. Each project has project, due, open and paths. Review returns as_of, items, omitted and unreadable.
+
+A project that cannot be read, or that is bound here but missing from the store, does not block the others. Name it in unreadable and put the details on stderr.
+
+Without --json both commands print text for a person. The text review lists everything due, grouped by project and without the five-item limit. Replace control characters in stored text before printing it to a terminal.
 
 ## Session-start hook
 
