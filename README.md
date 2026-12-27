@@ -2,7 +2,7 @@
 
 Remember the work you defer during a coding session. Bring it back when you return to the project, even if you switch agents or machines.
 
-**Planning repository** · The files define the intended behavior. The Rust binary and integrations still need to be built.
+**Milestone 1 works** · init, capture, context, show and done are built and tested. Session hooks, search, cross-project review and sync are not.
 
 ## The first workflow
 
@@ -12,15 +12,26 @@ Remember the work you defer during a coding session. Bring it back when you retu
 | Same turn | Claude saves one follow-up, including the rollback reason and verification step, and confirms the date. You can close the session immediately. |
 | Tuesday | The follow-up stays out of the briefing. It remains searchable. |
 | Wednesday or your next visit | Codex opens the same project and says, “Blue is still the rollback target. Check the error rate before deciding whether to remove it.” |
-| After verification | You decide what to do. Ravel stores the outcome so the reminder stops appearing. |
+| After verification | You decide what to do. The agent marks the follow-up done and the reminder stops appearing. An outcome worth keeping is saved as a decision. |
 
 If you never open a session, there is no notification. A later opt-in cross-project review can surface work from projects you haven't visited.
 
+## Try it
+
+```sh
+cargo install --path .
+cd ~/dev/atlas
+ravel init atlas
+echo '{"kind": "follow_up", "title": "Check the error rate", "key": "demo-1"}' | ravel capture --json
+ravel context --json
+ravel done ID --json
+```
+
 ## Start development
 
-Open this folder in Codex or Claude Code. Use this prompt for the first session.
+Open this folder in Codex or Claude Code. Use this prompt for the next session.
 
-> Read AGENTS.md and implement milestone 1 from ROADMAP.md. Start with the deployment fixture. Demonstrate capture and recall from two separate processes in a temporary home. Leave my real config, Git remotes and agent settings untouched.
+> Read AGENTS.md and implement the next unchecked milestone from ROADMAP.md. Start with a failing test. Demonstrate the result in a temporary home. Leave my real config, Git remotes and agent settings untouched.
 
 - [SPEC.md](SPEC.md) defines commands, storage and the briefing.
 - [ARCHITECTURE.md](ARCHITECTURE.md) covers local writes, project discovery and sync.

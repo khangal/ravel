@@ -31,13 +31,14 @@ Use absolute XDG_CONFIG_HOME and XDG_DATA_HOME when set. Fallbacks on macOS and 
 | Location | Contents |
 | --- | --- |
 | ~/.config/ravel/config.toml | Local bindings, outside Git |
+| ~/.config/ravel/ravel.lock | Local write lock, outside Git |
 | ~/.local/share/ravel/projects/<slug>/project.toml | Project identity |
 | ~/.local/share/ravel/projects/<slug>/items/<uuid>.md | Items of every kind and state |
 | ~/.local/share/ravel/inbox/<uuid>.md | Unassigned captures, introduced in milestone 3 |
 
 Use immutable lowercase slugs matching [a-z0-9][a-z0-9_-]* in v1. A slug identifies the same project across machines. A checkout path never appears in a synced record. Use canonical lowercase UUIDv7 for item IDs. See fixtures for exact serialization.
 
-An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are review_on (quoted YYYY-MM-DD), key and source_url. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF.
+An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are review_on (quoted YYYY-MM-DD), key and source_url. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
 
 | Kind | Purpose | Example |
 | --- | --- | --- |
@@ -48,14 +49,24 @@ An item starts with UTF-8 YAML front matter delimited by lines containing three 
 
 Status is open or done. Default open. Completed items stay in place. A missing kind defaults to inbox on capture. Reject duplicate YAML keys, invalid dates, mismatched IDs, unsupported versions and empty titles. Never silently normalize broken input.
 
+Every .md file under items must be a regular file named by its ID. Report any other .md file as malformed. Ignore dotfiles and other extensions. Reject symlinks at or below the projects directory. Create files and directories readable only by the user.
+
+One malformed record must not hide a reminder or block unrelated work. Context, and capture with a key, fail and name every malformed file. Capture without a key still succeeds. Show and done read only the requested item.
+
+## Capture input
+
+Read one JSON object of at most 1 MiB. Accept kind, title, body, review_on, key and source_url. Only title is required. Treat null as absent. Reject unknown or repeated fields, titles that are empty or span lines, NUL characters, blank keys and URLs that are not http or https. Reject review_on on any kind except follow_up, because only follow-ups are selected by date.
+
+Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the body and drop blank lines around it. An absent body equals an empty one. Compare a retry with the saved file as it is now, including hand edits.
+
 ## Commands by milestone
 
 | Stage | Command | Behavior |
 | --- | --- | --- |
 | 1 | init SLUG | Create project if absent and bind current directory. Repeat safely |
-| 1 | capture --json | Read one object on stdin and return id, project, created_new and review_on |
+| 1 | capture --json | Read one object on stdin and return id, project, created_new, status and review_on |
 | 1 | context --json | Return the bounded project briefing below |
-| 1 | show ID --json | Return full item including body, scoped to project |
+| 1 | show ID --json | Return id, project, kind, title, status, created, review_on, key, source_url and body, scoped to project |
 | 1 | done ID --json | Set status to done idempotently and return id and status |
 | 2 | hook session-start | Read a hook event and emit the integration response |
 | 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
@@ -64,13 +75,15 @@ Status is open or done. Default open. Completed items stay in place. A missing k
 | 4 | validate --all | Check all metadata and records before synchronization |
 | 4 | sync | Explicit sync of the private data repository |
 
-Item commands allow -p SLUG to select a project explicitly. Require full IDs for writes. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. Changed content under the same key is an error. Without a key every capture is distinct.
+Item commands allow -p SLUG to select a project explicitly. Require full IDs for writes. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. The receipt includes status, so a retry of completed work is not mistaken for a pending reminder. Changed content under the same key is an error that names the existing ID. Without a key every capture is distinct. To postpone an item, mark it done and capture a new one with a new key.
 
-JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data.
+JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
+
+Init prints a short confirmation that says whether it created the project or joined an existing one. It refuses a directory already bound to another project. It also refuses the home directory and its parents, and any directory that contains or sits inside the data store.
 
 ## Briefing rules
 
 1. Select open follow-ups with review_on absent or on/before the local date. Sort dated items earliest first, then undated by creation time. Break ties by ID.
 2. Append open inbox entries at least three local calendar days old, oldest first. Exclude decisions, references and all done records. Global review applies the same rules across projects and includes every unassigned open inbox entry immediately.
-3. Return at most five records with id, kind, title and review_on. Limit titles to 160 Unicode characters. Return project, as_of, items and omitted count. Global review adds a project field per record. Fetch body via show only when needed. Search returns an items array with id, title, kind, status and source_url.
+3. Return at most five records with id, kind, title and review_on. Limit titles to 160 Unicode characters, ending a shortened title with an ellipsis. Return project, as_of, items and omitted count. Global review adds a project field per record. Fetch body via show only when needed. Search returns an items array with id, title, kind, status and source_url.
 4. Reading never marks items seen or done. A due item stays eligible on every new session until completed. Agents should mention it once per session. Context never fetches Git or contacts an external service.

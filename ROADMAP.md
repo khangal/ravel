@@ -2,10 +2,10 @@
 
 ## 1 · Prove the handoff
 
-- [ ] Initialize a Rust binary. Implement init, capture, context, show and done per SPEC.md.
-- [ ] Pass the deployment scenario in fixtures/README.md with no network or provider dependencies.
-- [ ] Test repeated init, concurrent capture retries, missing scope, nested checkout selection and unrelated projects. Reject path traversal and malformed records.
-- [ ] Verify done preserves notes, Unicode, unknown fields and line endings. Confirm a missing date produces an immediately eligible follow-up.
+- [x] Initialize a Rust binary. Implement init, capture, context, show and done per SPEC.md.
+- [x] Pass the deployment scenario in fixtures/README.md with no network or provider dependencies.
+- [x] Test repeated init, concurrent capture retries, missing scope, nested checkout selection and unrelated projects. Reject path traversal and malformed records.
+- [x] Verify done preserves notes, Unicode, unknown fields and line endings. Confirm a missing date produces an immediately eligible follow-up.
 
 Exit when a fresh process can retrieve Monday's saved context on Wednesday and completion stops the reminder. Hook installation is a later milestone.
 
