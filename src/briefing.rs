@@ -97,7 +97,7 @@ pub fn page(due: &[Placed<'_>], entry: impl Fn(&str, &Item) -> Entry) -> (Vec<En
 }
 
 impl Entry {
-    fn new(item: &Item) -> Self {
+    pub fn new(item: &Item) -> Self {
         Self {
             project: None,
             id: item.id.clone(),

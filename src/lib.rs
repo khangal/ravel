@@ -7,9 +7,11 @@ mod env;
 mod error;
 mod files;
 mod hook;
+mod listing;
 mod overview;
 mod record;
 mod store;
+mod text;
 
 use std::ffi::OsString;
 use std::fs;
@@ -23,6 +25,7 @@ use uuid::{NoContext, Uuid};
 
 use briefing::Briefing;
 use config::Config;
+use listing::Listing;
 use overview::Survey;
 use record::{Capture, Item, Status};
 use store::Project;
@@ -85,6 +88,15 @@ enum Command {
         id: String,
         #[command(flatten)]
         scope: Scope,
+    },
+    /// List every open item in this project, due or not
+    List {
+        /// Print one JSON object instead of text
+        #[arg(long)]
+        json: bool,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
     },
     /// List every project with its due and open items
     Projects {
@@ -180,6 +192,7 @@ fn execute(
             project.complete(&id)?;
             json!({"id": id, "status": Status::Done})
         }
+        Command::List { json, project } => return list(env, Scope { json, project }, warnings),
         Command::Projects { json } => return projects(env, json, warnings),
         Command::Review { all: _, json } => return review(env, json, warnings),
         Command::Hook {
@@ -320,6 +333,19 @@ fn session_start(env: &Env, stdin: &mut dyn Read, warnings: &mut Vec<String>) ->
             warnings.push(e.to_string());
             hook::unreadable()
         }
+    })
+}
+
+fn list(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+    warn_unknown_zone(env, warnings);
+    let json = scope.json;
+    let project = required(env, scope, warnings)?;
+    let items = project.scan()?.complete(&project.slug)?;
+    let listing = Listing::new(&project.slug, &items, env.now.date(), env.now.time_zone());
+    Ok(if json {
+        json!(listing.output()).to_string()
+    } else {
+        listing.text()
     })
 }
 

@@ -17,7 +17,7 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 
 ## 3 · Remember loose ends across projects
 
-- [x] Add projects and explicit review --all across every project in the store.
+- [x] Add list for one project, projects and explicit review --all across every project in the store.
 - [ ] Add unbound inbox capture, project bind and search. Include the unassigned inbox in review. Implement a second binding for an existing project on a different machine.
 - [ ] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
 - [x] Test five-item cap, omitted count and local date boundaries in Asia/Ulaanbaatar. Keep cross-project review opt-in.

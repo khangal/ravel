@@ -290,3 +290,133 @@ fn review_across_projects_must_be_asked_for() {
         "the project briefing keeps its shape"
     );
 }
+
+#[test]
+fn list_shows_every_open_item_in_one_project() {
+    let home = world();
+    item(
+        &home,
+        "atlas",
+        7,
+        "follow_up",
+        "open",
+        "2027-01-02",
+        "sooner",
+    );
+    let atlas = home.home().join("dev/atlas/src");
+    fs::create_dir(&atlas).unwrap();
+
+    let list = home.ravel_at(NOW, &atlas, &["list", "--json"]).json();
+    assert_eq!(
+        (&list["project"], &list["as_of"]),
+        (&json!("atlas"), &json!("2026-12-30"))
+    );
+    let found: Vec<_> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["title"].as_str().unwrap(), i["due"].as_bool().unwrap()))
+        .collect();
+    let expected = [
+        ("check error rate", true),
+        ("sooner", false),
+        ("later", false),
+        ("keep blue", false),
+    ];
+    assert_eq!(found, expected);
+    assert_eq!(
+        list["items"][1],
+        json!({
+            "id": "019b1234-aaaa-7000-8000-000000000007", "kind": "follow_up",
+            "title": "sooner", "review_on": "2027-01-02", "due": false,
+        })
+    );
+
+    let text = home.ravel_at(NOW, &atlas, &["list"]).stdout;
+    assert_eq!(
+        text,
+        "4 open in atlas, 1 due on 2026-12-30\n\n\
+         Due\n  \
+         2026-12-30  019b1234-aaaa-7000-8000-000000000001  check error rate\n\n\
+         Upcoming\n  \
+         2027-01-02  019b1234-aaaa-7000-8000-000000000007  sooner\n  \
+         2027-01-15  019b1234-aaaa-7000-8000-000000000002  later\n\n\
+         Other\n  \
+         decision    019b1234-aaaa-7000-8000-000000000004  keep blue\n"
+    );
+}
+
+#[test]
+fn list_is_complete_and_agrees_with_the_project_counts() {
+    let home = world();
+    for n in 10..45 {
+        item(
+            &home,
+            "quiet",
+            n,
+            "follow_up",
+            "open",
+            "2027-02-01",
+            &format!("task {n}"),
+        );
+    }
+    // Every kind of open item appears exactly once, whatever its date says.
+    item(
+        &home,
+        "quiet",
+        50,
+        "reference",
+        "open",
+        "2026-01-01",
+        "dated reference",
+    );
+    item(&home, "quiet", 51, "inbox", "open", "", "old remark");
+    let run = |args: &[&str]| home.ravel_at(NOW, Path::new("/"), args);
+    let list = run(&["list", "--json", "-p", "quiet"]).json();
+    let items = list["items"].as_array().unwrap();
+    let quiet = &run(&["projects", "--json"]).json()["projects"][2];
+    assert_eq!(items.len(), 37);
+    assert_eq!(quiet["open"], items.len());
+    assert_eq!(
+        quiet["due"],
+        items.iter().filter(|i| i["due"] == true).count()
+    );
+    assert_eq!(
+        run(&["list", "-p", "quiet"])
+            .stdout
+            .matches("019b1234")
+            .count(),
+        37
+    );
+}
+
+#[test]
+fn list_fails_like_the_other_project_commands() {
+    let home = world();
+    let run = |args: &[&str]| home.ravel_at(NOW, Path::new("/"), args);
+    run(&["list"]).fails(2, "no project is bound");
+    run(&["list", "-p", "nope"]).fails(2, "no project named nope");
+
+    home.write_item("quiet", "notes", "broken");
+    run(&["list", "-p", "quiet"]).fails(1, "notes.md");
+    fs::remove_file(home.items("quiet").join("notes.md")).unwrap();
+    assert_eq!(
+        run(&["list", "-p", "quiet"]).stdout,
+        "Nothing open in quiet\n"
+    );
+
+    item(
+        &home,
+        "quiet",
+        60,
+        "follow_up",
+        "open",
+        "2027-01-01",
+        "bell \u{7}",
+    );
+    assert!(
+        run(&["list", "-p", "quiet"])
+            .stdout
+            .contains("bell \u{fffd}")
+    );
+}

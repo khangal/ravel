@@ -10,8 +10,9 @@ use serde::Serialize;
 use crate::briefing::{Entry, due, page};
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::record::{Item, Kind, Status};
+use crate::record::{Item, Status};
 use crate::store::{self, Project};
+use crate::text::{item_line, printable};
 
 /// Every item in the store, plus the projects that could not be read.
 pub struct Survey {
@@ -113,18 +114,7 @@ impl Survey {
             if !due.is_empty() {
                 out.push_str(&format!("\n{slug}\n"));
             }
-            for (_, item) in due {
-                let when = match (item.content.kind, item.content.review_on) {
-                    (Kind::Inbox, _) => "inbox".to_owned(),
-                    (_, Some(date)) => date.to_string(),
-                    (_, None) => "any day".to_owned(),
-                };
-                out.push_str(&format!(
-                    "  {when:<10}  {}  {}\n",
-                    item.id,
-                    printable(&item.content.title)
-                ));
-            }
+            out.extend(due.iter().map(|(_, item)| item_line(item)));
         }
         out + &unreadable_text(&self.unreadable)
     }
@@ -181,15 +171,4 @@ fn short_path(path: &Path, home: &Path) -> String {
         Err(_) => path.display().to_string(),
     };
     printable(&text)
-}
-
-/// Stored text may come from other tools, so never let it drive the terminal.
-fn printable(text: &str) -> String {
-    let unsafe_char = |c: char| {
-        c.is_control()
-            || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    };
-    text.chars()
-        .map(|c| if unsafe_char(c) { '\u{fffd}' } else { c })
-        .collect()
 }

@@ -36,9 +36,10 @@ ravel context --json
 ravel done ID --json
 ```
 
-To look across all projects:
+To look around yourself:
 
 ```sh
+ravel list            # every open item in this project, due or not
 ravel projects        # every project with its due and open items
 ravel review --all    # everything due, grouped by project
 ```
@@ -65,7 +66,7 @@ Set the version in Cargo.toml, run `cargo check` to update Cargo.lock, commit, t
 
 ```sh
 gh workflow run ci.yml                # test and build main, publish nothing
-gh workflow run ci.yml --ref v0.1.0   # test, build and publish that tag
+gh workflow run ci.yml --ref v0.2.0   # test, build and publish that tag
 ```
 
 ## License

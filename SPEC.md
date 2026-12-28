@@ -70,6 +70,7 @@ Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the
 | 1 | done ID --json | Set status to done idempotently and return id and status |
 | 2 | hook session-start | Read a SessionStart event and report how many items are due |
 | 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
+| 3 | list [--json] | List every open item in the project, due or not |
 | 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
 | 3 | review --all [--json] | Explicit global review, including unassigned inbox once unbound capture exists |
 | 3 | project bind SLUG PATH | Add another checkout to an existing project |
@@ -81,6 +82,10 @@ Item commands allow -p SLUG to select a project explicitly. Require full IDs for
 JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
 
 Init prints a short confirmation that says whether it created the project or joined an existing one. It refuses a directory already bound to another project. It also refuses the home directory and its parents, and any directory that contains or sits inside the data store.
+
+## Listing one project
+
+List shows all open items of every kind, without the five-item limit. Due items come first in briefing order, then follow-ups by future date, then the rest by creation time. JSON returns project, as_of and items, where each item has the briefing fields plus due. Like context, it fails and names malformed files. Without --json it prints text for a person.
 
 ## Views across projects
 
