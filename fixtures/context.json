@@ -4,6 +4,7 @@
   "items": [
     {
       "id": "019b1234-aaaa-7000-8000-123456789abc",
+      "ref": "ATLAS-H6NW",
       "kind": "follow_up",
       "title": "Review blue deployment before removal",
       "review_on": "2026-12-30"

@@ -5,6 +5,7 @@ use jiff::tz::TimeZone;
 use serde::Serialize;
 
 use crate::record::{Item, Kind, Status};
+use crate::reference;
 
 const MAX_ITEMS: usize = 5;
 const MAX_TITLE: usize = 160;
@@ -24,6 +25,9 @@ pub struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     pub id: String,
+    /// The short name to use in conversation.
+    #[serde(rename = "ref")]
+    pub reference: String,
     pub kind: Kind,
     pub title: String,
     pub review_on: Option<Date>,
@@ -43,7 +47,7 @@ impl Briefing {
     /// The briefing for one project.
     pub fn select(project: &str, items: &[Item], today: Date, tz: &TimeZone) -> Self {
         let due = due(items.iter().map(|item| (project, item)), today, tz);
-        let (items, omitted) = page(&due, |_, item| Entry::new(item));
+        let (items, omitted) = page(&due, Entry::new);
         Self {
             project: Some(project.to_owned()),
             as_of: today,
@@ -97,10 +101,11 @@ pub fn page(due: &[Placed<'_>], entry: impl Fn(&str, &Item) -> Entry) -> (Vec<En
 }
 
 impl Entry {
-    pub fn new(item: &Item) -> Self {
+    pub fn new(project: &str, item: &Item) -> Self {
         Self {
             project: None,
             id: item.id.clone(),
+            reference: reference::short(project, &item.id),
             kind: item.content.kind,
             title: shorten(&item.content.title),
             review_on: item.content.review_on,
@@ -110,7 +115,7 @@ impl Entry {
     pub fn in_project(project: &str, item: &Item) -> Self {
         Self {
             project: Some(project.to_owned()),
-            ..Self::new(item)
+            ..Self::new(project, item)
         }
     }
 }

@@ -33,8 +33,10 @@ cd ~/dev/atlas
 ravel init atlas
 echo '{"kind": "follow_up", "title": "Check the error rate", "key": "demo-1"}' | ravel capture --json
 ravel context --json
-ravel done ID --json
+ravel done ATLAS-K7Q2 --json
 ```
+
+Every item has a short ref like ATLAS-K7Q2, shown when you save or list it. Say “look at ATLAS-K7Q2” to your agent instead of describing the task. It works from any folder.
 
 To look around yourself:
 
@@ -66,7 +68,7 @@ Set the version in Cargo.toml, run `cargo check` to update Cargo.lock, commit, t
 
 ```sh
 gh workflow run ci.yml                # test and build main, publish nothing
-gh workflow run ci.yml --ref v0.2.0   # test, build and publish that tag
+gh workflow run ci.yml --ref v0.3.0   # test, build and publish that tag
 ```
 
 ## License

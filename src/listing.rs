@@ -57,7 +57,7 @@ impl<'a> Listing<'a> {
             items
                 .iter()
                 .map(|item| Row {
-                    entry: Entry::new(item),
+                    entry: Entry::new(self.project, item),
                     due,
                 })
                 .collect()
@@ -91,7 +91,7 @@ impl<'a> Listing<'a> {
             if !items.is_empty() {
                 out.push_str(&format!("\n{heading}\n"));
             }
-            out.extend(items.iter().map(|item| item_line(item)));
+            out.extend(items.iter().map(|item| item_line(self.project, item)));
         }
         out
     }

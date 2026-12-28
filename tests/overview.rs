@@ -152,7 +152,7 @@ fn review_merges_due_items_from_every_project() {
     assert_eq!(
         review["items"][0],
         json!({
-            "project": "iris", "id": "019b1234-aaaa-7000-8000-000000000005", "kind": "follow_up",
+            "project": "iris", "id": "019b1234-aaaa-7000-8000-000000000005", "ref": "IRIS-0005", "kind": "follow_up",
             "title": "renew certificate", "review_on": "2026-12-20",
         })
     );
@@ -188,12 +188,12 @@ fn review_text_groups_by_project_and_is_not_capped() {
         text.starts_with(
             "13 due on 2026-12-30\n\n\
              atlas\n  \
-             2026-12-30  019b1234-aaaa-7000-8000-000000000001  check error rate\n\n\
+             2026-12-30  ATLAS-0001  check error rate\n\n\
              iris\n  \
-             2026-12-20  019b1234-aaaa-7000-8000-000000000005  renew certificate\n  \
-             inbox       019b1234-aaaa-7000-8000-000000000006  loose remark\n\n\
+             2026-12-20  IRIS-0005  renew certificate\n  \
+             inbox       IRIS-0006  loose remark\n\n\
              quiet\n  \
-             any day     019b1234-aaaa-7000-8000-000000000010  undated 10\n"
+             any day     QUIET-000G  undated 10\n"
         ),
         "{text}"
     );
@@ -327,7 +327,7 @@ fn list_shows_every_open_item_in_one_project() {
     assert_eq!(
         list["items"][1],
         json!({
-            "id": "019b1234-aaaa-7000-8000-000000000007", "kind": "follow_up",
+            "id": "019b1234-aaaa-7000-8000-000000000007", "ref": "ATLAS-0007", "kind": "follow_up",
             "title": "sooner", "review_on": "2027-01-02", "due": false,
         })
     );
@@ -337,12 +337,12 @@ fn list_shows_every_open_item_in_one_project() {
         text,
         "4 open in atlas, 1 due on 2026-12-30\n\n\
          Due\n  \
-         2026-12-30  019b1234-aaaa-7000-8000-000000000001  check error rate\n\n\
+         2026-12-30  ATLAS-0001  check error rate\n\n\
          Upcoming\n  \
-         2027-01-02  019b1234-aaaa-7000-8000-000000000007  sooner\n  \
-         2027-01-15  019b1234-aaaa-7000-8000-000000000002  later\n\n\
+         2027-01-02  ATLAS-0007  sooner\n  \
+         2027-01-15  ATLAS-0002  later\n\n\
          Other\n  \
-         decision    019b1234-aaaa-7000-8000-000000000004  keep blue\n"
+         decision    ATLAS-0004  keep blue\n"
     );
 }
 
@@ -384,7 +384,7 @@ fn list_is_complete_and_agrees_with_the_project_counts() {
     assert_eq!(
         run(&["list", "-p", "quiet"])
             .stdout
-            .matches("019b1234")
+            .matches("  QUIET-")
             .count(),
         37
     );

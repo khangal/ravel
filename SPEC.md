@@ -38,6 +38,16 @@ Use absolute XDG_CONFIG_HOME and XDG_DATA_HOME when set. Fallbacks on macOS and 
 
 Use immutable lowercase slugs matching [a-z0-9][a-z0-9_-]* in v1. A slug identifies the same project across machines. A checkout path never appears in a synced record. Use canonical lowercase UUIDv7 for item IDs. See fixtures for exact serialization.
 
+## Short references
+
+Every item has a ref such as ATLAS-K7Q2: the project slug in uppercase, a hyphen and a four-character code. The code is the last 20 bits of the item ID in Crockford base 32, which leaves out I, L, O and U. It is derived, never stored, so existing files need no change and every machine shows the same ref.
+
+Show and done accept a ref, the code alone, or a full ID. Ignore case, read O as 0, and I or L as 1. A ref names its project, so it works from any directory. Fail if -p names a different project. The code alone and a full ID are looked up in the current project or the one given with -p.
+
+Capture never creates an ID whose code is already used in the project. Two machines can still do so before a sync. A ref that matches several items is an error that lists their full IDs and changes nothing.
+
+## Item files
+
 An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are review_on (quoted YYYY-MM-DD), key and source_url. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
 
 | Kind | Purpose | Example |
@@ -64,10 +74,10 @@ Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the
 | Stage | Command | Behavior |
 | --- | --- | --- |
 | 1 | init SLUG | Create project if absent and bind current directory. Repeat safely |
-| 1 | capture --json | Read one object on stdin and return id, project, created_new, status and review_on |
+| 1 | capture --json | Read one object on stdin and return id, ref, project, created_new, status and review_on |
 | 1 | context --json | Return the bounded project briefing below |
-| 1 | show ID --json | Return id, project, kind, title, status, created, review_on, key, source_url and body, scoped to project |
-| 1 | done ID --json | Set status to done idempotently and return id and status |
+| 1 | show REF --json | Return id, ref, project, kind, title, status, created, review_on, key, source_url and body, scoped to project |
+| 1 | done REF --json | Set status to done idempotently and return id, ref and status |
 | 2 | hook session-start | Read a SessionStart event and report how many items are due |
 | 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
 | 3 | list [--json] | List every open item in the project, due or not |
@@ -77,7 +87,7 @@ Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the
 | 4 | validate --all | Check all metadata and records before synchronization |
 | 4 | sync | Explicit sync of the private data repository |
 
-Item commands allow -p SLUG to select a project explicitly. Require full IDs for writes. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. The receipt includes status, so a retry of completed work is not mistaken for a pending reminder. Changed content under the same key is an error that names the existing ID. Without a key every capture is distinct. To postpone an item, mark it done and capture a new one with a new key.
+Item commands allow -p SLUG to select a project explicitly. A write accepts a short reference only when it matches exactly one item. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. The receipt includes status, so a retry of completed work is not mistaken for a pending reminder. Changed content under the same key is an error that names the existing ID. Without a key every capture is distinct. To postpone an item, mark it done and capture a new one with a new key.
 
 JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
 
@@ -105,5 +115,5 @@ When the items of a project cannot be read, print a fixed sentence asking the ag
 
 1. Select open follow-ups with review_on absent or on/before the local date. Sort dated items earliest first, then undated by creation time. Break ties by ID.
 2. Append open inbox entries at least three local calendar days old, oldest first. Exclude decisions, references and all done records. Global review applies the same rules across projects and includes every unassigned open inbox entry immediately.
-3. Return at most five records with id, kind, title and review_on. Limit titles to 160 Unicode characters, ending a shortened title with an ellipsis. Return project, as_of, items and omitted count. Global review adds a project field per record. Fetch body via show only when needed. Search returns an items array with id, title, kind, status and source_url.
+3. Return at most five records with id, ref, kind, title and review_on. Limit titles to 160 Unicode characters, ending a shortened title with an ellipsis. Return project, as_of, items and omitted count. Global review adds a project field per record. Fetch body via show only when needed. Search returns an items array with id, ref, title, kind, status and source_url.
 4. Reading never marks items seen or done. A due item stays eligible on every new session until completed. Agents should mention it once per session. Context never fetches Git or contacts an external service.

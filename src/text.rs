@@ -1,9 +1,10 @@
 //! Printing stored items for a person at a terminal.
 
 use crate::record::{Item, Kind};
+use crate::reference;
 
-/// One indented line: when it comes up, or its kind, then ID and title.
-pub fn item_line(item: &Item) -> String {
+/// One indented line: when it comes up, or its kind, then reference and title.
+pub fn item_line(project: &str, item: &Item) -> String {
     let when = match (item.content.kind, item.content.review_on) {
         (Kind::FollowUp, Some(date)) => date.to_string(),
         (Kind::FollowUp, None) => "any day".to_owned(),
@@ -11,7 +12,7 @@ pub fn item_line(item: &Item) -> String {
     };
     format!(
         "  {when:<10}  {}  {}\n",
-        item.id,
+        reference::short(project, &item.id),
         printable(&item.content.title)
     )
 }

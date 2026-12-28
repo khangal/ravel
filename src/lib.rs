@@ -10,6 +10,7 @@ mod hook;
 mod listing;
 mod overview;
 mod record;
+mod reference;
 mod store;
 mod text;
 
@@ -28,6 +29,7 @@ use config::Config;
 use listing::Listing;
 use overview::Survey;
 use record::{Capture, Item, Status};
+use reference::Reference;
 use store::Project;
 
 pub use env::Env;
@@ -79,13 +81,17 @@ enum Command {
     },
     /// Show one item in full
     Show {
-        id: String,
+        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+        #[arg(value_name = "REF")]
+        reference: String,
         #[command(flatten)]
         scope: Scope,
     },
     /// Mark one item done
     Done {
-        id: String,
+        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+        #[arg(value_name = "REF")]
+        reference: String,
         #[command(flatten)]
         scope: Scope,
     },
@@ -185,12 +191,19 @@ fn execute(
         Command::Init { slug } => return init(env, &slug, warnings),
         Command::Capture { scope } => capture(env, &required(env, scope, warnings)?, stdin)?,
         Command::Context { scope } => context(env, scope, warnings)?,
-        Command::Show { id, scope } => show(&required(env, scope, warnings)?, &id)?,
-        Command::Done { id, scope } => {
-            let project = required(env, scope, warnings)?;
+        Command::Show { reference, scope } => {
+            let (project, id) = locate(env, &reference, scope, warnings)?;
+            show(&project, &id)?
+        }
+        Command::Done { reference, scope } => {
+            let (project, id) = locate(env, &reference, scope, warnings)?;
             let _lock = files::lock(&env.config_dir)?;
             project.complete(&id)?;
-            json!({"id": id, "status": Status::Done})
+            json!({
+                "id": id,
+                "ref": reference::short(&project.slug, &id),
+                "status": Status::Done,
+            })
         }
         Command::List { json, project } => return list(env, Scope { json, project }, warnings),
         Command::Projects { json } => return projects(env, json, warnings),
@@ -261,7 +274,7 @@ fn capture(env: &Env, project: &Project, stdin: &mut dyn Read) -> Result<Value> 
     }
     let now = env.now.timestamp();
     let item = Item {
-        id: new_id(now),
+        id: reference::unused(&project.ids()?, || new_id(now)),
         status: Status::Open,
         created: whole_seconds(now)?,
         content,
@@ -285,6 +298,7 @@ fn read_input(stdin: &mut dyn Read) -> Result<Vec<u8>> {
 fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
     json!({
         "id": item.id,
+        "ref": reference::short(&project.slug, &item.id),
         "project": project.slug,
         "created_new": created_new,
         "status": item.status,
@@ -388,6 +402,7 @@ fn show(project: &Project, id: &str) -> Result<Value> {
     let content = &item.content;
     Ok(json!({
         "id": item.id,
+        "ref": reference::short(&project.slug, &item.id),
         "project": project.slug,
         "kind": content.kind,
         "title": content.title,
@@ -398,6 +413,27 @@ fn show(project: &Project, id: &str) -> Result<Value> {
         "source_url": content.source_url,
         "body": content.body,
     }))
+}
+
+/// The project and full ID that a reference stands for.
+fn locate(
+    env: &Env,
+    text: &str,
+    mut scope: Scope,
+    warnings: &mut Vec<String>,
+) -> Result<(Project, String)> {
+    let reference = Reference::parse(text).map_err(Error::Invalid)?;
+    if let Some(named) = reference.project() {
+        if scope.project.as_deref().is_some_and(|slug| slug != named) {
+            return Err(Error::invalid(format!(
+                "{text} belongs to project {named}, not the one given with -p"
+            )));
+        }
+        scope.project = Some(named.to_owned());
+    }
+    let project = required(env, scope, warnings)?;
+    let id = project.find(&reference)?;
+    Ok((project, id))
 }
 
 fn required(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Project> {

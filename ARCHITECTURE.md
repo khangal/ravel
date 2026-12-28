@@ -18,7 +18,7 @@ Milestone 1 only creates files. The user can track the data directory in a separ
 
 1. Confirm the worktree root equals the data root. Require a configured upstream. Refuse detached HEAD, unresolved operations, pre-staged changes, unexpected paths or deletions. Check that only expected data files are tracked.
 2. Validate records, stage only allowed data paths and commit local changes if any. Never stage config, prompts, transcripts or credentials.
-3. Fetch upstream. Fast-forward where possible. For divergence, merge without committing, validate the merged files including duplicate IDs and keys, then finish the merge.
+3. Fetch upstream. Fast-forward where possible. For divergence, merge without committing, validate the merged files including duplicate IDs, short references and keys, then finish the merge.
 4. Stop on conflicts. Show paths and preserve both histories. Resolve in the data repository, run ravel validate --all, stage the resolutions and finish the merge before retrying. Never force-push or silently discard one side.
 5. Push normally. Offline or rejected pushes leave local commits intact. Retry on reconnect. A second machine sees changes only after synchronization on both ends.
 

@@ -30,7 +30,10 @@ fn fixture_replay() {
         let done = home
             .ravel(&nested, &["done", FIXTURE_ID, "--json"], "")
             .json();
-        assert_eq!(done, json!({"id": FIXTURE_ID, "status": "done"}));
+        assert_eq!(
+            done,
+            json!({"id": FIXTURE_ID, "ref": "ATLAS-H6NW", "status": "done"})
+        );
     }
     assert_eq!(context(THURSDAY)["items"], json!([]));
 }
@@ -47,7 +50,7 @@ fn round_trip() {
     let id = first["id"].as_str().unwrap().to_owned();
     assert_eq!(
         first,
-        json!({"id": id, "project": "atlas", "created_new": true, "status": "open", "review_on": "2026-12-30"})
+        json!({"id": id, "ref": first["ref"], "project": "atlas", "created_new": true, "status": "open", "review_on": "2026-12-30"})
     );
     assert_eq!(retry["id"], first["id"]);
     assert_eq!(retry["created_new"], false);

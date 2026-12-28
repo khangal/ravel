@@ -114,7 +114,7 @@ impl Survey {
             if !due.is_empty() {
                 out.push_str(&format!("\n{slug}\n"));
             }
-            out.extend(due.iter().map(|(_, item)| item_line(item)));
+            out.extend(due.iter().map(|(slug, item)| item_line(slug, item)));
         }
         out + &unreadable_text(&self.unreadable)
     }

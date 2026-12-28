@@ -10,6 +10,7 @@ use toml_edit::DocumentMut;
 use crate::error::{Error, Result};
 use crate::files;
 use crate::record::{Item, Status, check_id, mark_done};
+use crate::reference::{self, Reference};
 
 /// Slugs name directories, so this also keeps paths inside the store.
 pub fn check_slug(slug: &str) -> Result<()> {
@@ -131,6 +132,45 @@ impl Project {
         }
         scan.malformed.sort();
         Ok(scan)
+    }
+
+    /// The full ID a reference stands for. Reads file names only, so a broken
+    /// item cannot get in the way of another one.
+    pub fn find(&self, reference: &Reference) -> Result<String> {
+        let code = match reference {
+            Reference::Id(id) => return Ok(id.clone()),
+            Reference::Code { code, .. } => code,
+        };
+        let mut ids = self.ids()?;
+        ids.retain(|id| reference::code(id) == *code);
+        ids.sort();
+        let name = reference::label(&self.slug, code);
+        match ids.as_slice() {
+            [id] => Ok(id.clone()),
+            [] => Err(Error::invalid(format!(
+                "project {} has no item {name}",
+                self.slug
+            ))),
+            _ => Err(Error::invalid(format!(
+                "{name} matches more than one item, use a full ID:\n  {}",
+                ids.join("\n  ")
+            ))),
+        }
+    }
+
+    /// The ID of every item file, readable or not.
+    pub fn ids(&self) -> Result<Vec<String>> {
+        let Some(dir) = self.items_dir()? else {
+            return Ok(Vec::new());
+        };
+        let failed = |e: io::Error| Error::io("read", &dir, &e);
+        let mut ids = Vec::new();
+        for entry in fs::read_dir(&dir).map_err(failed)? {
+            let name = entry.map_err(failed)?.file_name();
+            let id = name.to_str().and_then(|name| name.strip_suffix(".md"));
+            ids.extend(id.filter(|id| check_id(id).is_ok()).map(str::to_owned));
+        }
+        Ok(ids)
     }
 
     pub fn get(&self, id: &str) -> Result<Item> {
