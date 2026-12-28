@@ -18,13 +18,13 @@ If you never open a session, there is no notification. Run `ravel review --all` 
 
 ## Install
 
-On macOS or Linux, without Rust:
+On an Apple Silicon Mac, without Rust:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/khangal/ravel/main/install.sh | sh
 ```
 
-This puts the latest release in ~/.local/bin. Run it again to update. Set RAVEL_INSTALL_DIR to choose another directory. With Rust, run `cargo install --path . --locked` from a checkout instead.
+This puts the latest release in ~/.local/bin. Run it again to update. Set RAVEL_INSTALL_DIR to choose another directory. On an Intel Mac or Linux, install with Rust: `cargo install --locked --git https://github.com/khangal/ravel`.
 
 ## Try it
 
@@ -72,12 +72,13 @@ Keep one Markdown file per item in a separate private Git store. Keep machine-sp
 
 ## Release
 
-Set the version in Cargo.toml, run `cargo check` to update Cargo.lock, commit, then push a matching tag. Nothing runs on GitHub until you start it:
+Releases are built on an Apple Silicon Mac, not on GitHub. Set the version in Cargo.toml, run `cargo check` to update Cargo.lock and commit. Then run:
 
 ```sh
-gh workflow run ci.yml                # test and build main, publish nothing
-gh workflow run ci.yml --ref v0.4.0   # test, build and publish that tag
+sh release.sh
 ```
+
+It tests and builds a clean copy of the commit, pushes main and the version tag, and publishes the binary. Run it again if it stops halfway.
 
 ## License
 

@@ -25,10 +25,7 @@ detect_target() {
     fi
     case "$os $arch" in
         "Darwin arm64") echo aarch64-apple-darwin ;;
-        "Darwin x86_64") echo x86_64-apple-darwin ;;
-        "Linux x86_64") echo x86_64-unknown-linux-musl ;;
-        "Linux aarch64" | "Linux arm64") echo aarch64-unknown-linux-musl ;;
-        *) fail "no prebuilt binary for $os $arch" ;;
+        *) fail "releases are built for Apple Silicon Macs only, not $os $arch. With Rust, run: cargo install --locked --git https://github.com/khangal/ravel" ;;
     esac
 }
 
