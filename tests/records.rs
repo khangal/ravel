@@ -10,7 +10,7 @@ const FIXTURE: &str =
     include_str!("../fixtures/store/projects/atlas/items/019b1234-aaaa-7000-8000-123456789abc.md");
 
 #[test]
-fn done_changes_only_the_status_value() {
+fn done_changes_only_the_status_and_adds_the_time() {
     let home = TestHome::with_fixtures();
     let atlas = home.home().join("dev/atlas");
     let rich = FIXTURE
@@ -44,7 +44,15 @@ fn done_changes_only_the_status_value() {
         let path = home.write_item("atlas", FIXTURE_ID, &before);
         home.ravel(&atlas, &["done", FIXTURE_ID, "--json"], "")
             .json();
-        let after = fs::read_to_string(&path).unwrap();
+        let saved = fs::read_to_string(&path).unwrap();
+        // One new line, in the file's own line ending. Everything else stays.
+        let added: Vec<_> = saved
+            .split_inclusive('\n')
+            .filter(|line| line.starts_with("completed: \""))
+            .collect();
+        assert_eq!(added.len(), 1, "{saved}");
+        assert_eq!(added[0].ends_with("\r\n"), before.contains("\r\n"));
+        let after = saved.replace(added[0], "");
         let at = before
             .bytes()
             .zip(after.bytes())
@@ -62,7 +70,7 @@ fn done_changes_only_the_status_value() {
             .json();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
-            after,
+            saved,
             "repeating done changes nothing"
         );
     }

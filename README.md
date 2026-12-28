@@ -12,7 +12,7 @@ Remember the work you defer during a coding session. Bring it back when you retu
 | Same turn | Claude saves one follow-up, including the rollback reason and verification step, and confirms the date. You can close the session immediately. |
 | Tuesday | The follow-up stays out of the briefing. It remains searchable. |
 | Wednesday or your next visit | Codex opens the same project and says, “Blue is still the rollback target. Check the error rate before deciding whether to remove it.” |
-| After verification | You decide what to do. The agent marks the follow-up done and the reminder stops appearing. An outcome worth keeping is saved as a decision. |
+| After verification | You decide what to do. The agent marks the follow-up done and the reminder stops appearing. It records when and how the work ended. |
 
 If you never open a session, there is no notification. Run `ravel review --all` to see work from projects you haven't visited.
 
@@ -33,15 +33,23 @@ cd ~/dev/atlas
 ravel init atlas
 echo '{"kind": "follow_up", "title": "Check the error rate", "key": "demo-1"}' | ravel capture --json
 ravel context --json
-ravel done ATLAS-K7Q2 --json
+ravel done ATLAS-K7Q2 --json --outcome "Rate is back to normal"
 ```
 
 Every item has a short ref like ATLAS-K7Q2, shown when you save or list it. Say “look at ATLAS-K7Q2” to your agent instead of describing the task. It works from any folder.
+
+To change an item, tell your agent “move ATLAS-K7Q2 to Monday”. The ref stays the same. By hand:
+
+```sh
+echo '{"review_on": "2027-01-04"}' | ravel edit ATLAS-K7Q2 --json
+ravel reopen ATLAS-K7Q2 --json    # closed by mistake
+```
 
 To look around yourself:
 
 ```sh
 ravel list            # every open item in this project, due or not
+ravel list --done     # what was closed, when and how it ended
 ravel projects        # every project with its due and open items
 ravel review --all    # everything due, grouped by project
 ```
@@ -68,7 +76,7 @@ Set the version in Cargo.toml, run `cargo check` to update Cargo.lock, commit, t
 
 ```sh
 gh workflow run ci.yml                # test and build main, publish nothing
-gh workflow run ci.yml --ref v0.3.0   # test, build and publish that tag
+gh workflow run ci.yml --ref v0.4.0   # test, build and publish that tag
 ```
 
 ## License

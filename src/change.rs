@@ -1,0 +1,218 @@
+//! Which changes to a saved item are allowed. Pure: the store applies them.
+
+use jiff::Timestamp;
+use jiff::civil::Date;
+use serde::{Deserialize, Deserializer};
+
+use crate::record::{
+    Item, Kind, Status, check_date_kind, check_text, check_title, check_url, normalize_body,
+    parse_date,
+};
+
+/// Fields to change. The outer None means "leave it", the inner None "clear it".
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EditInput {
+    #[serde(default, deserialize_with = "given")]
+    title: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    kind: Option<Option<Kind>>,
+    #[serde(default, deserialize_with = "given")]
+    body: Option<Option<String>>,
+    append: Option<String>,
+    #[serde(default, deserialize_with = "given")]
+    review_on: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    source_url: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    outcome: Option<Option<String>>,
+}
+
+fn given<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::deserialize(deserializer).map(Some)
+}
+
+/// A validated edit, not yet compared with the item it is for.
+pub struct Edit {
+    title: Option<String>,
+    kind: Option<Kind>,
+    body: Option<String>,
+    append: Option<String>,
+    review_on: Option<Option<Date>>,
+    source_url: Option<Option<String>>,
+    outcome: Option<Option<String>>,
+}
+
+impl Edit {
+    /// Parse the JSON object an agent sends on stdin.
+    pub fn from_json(input: &[u8]) -> Result<Self, String> {
+        // serde would also accept a positional array for a struct.
+        if input.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+            return Err("expected one JSON object on stdin".into());
+        }
+        let input: EditInput =
+            serde_json::from_slice(input).map_err(|e| format!("invalid edit: {e}"))?;
+        let needed = |name: &str| format!("{name} cannot be cleared, every item needs one");
+        let edit = Self {
+            title: match input.title {
+                Some(title) => Some(check_title(&title.ok_or_else(|| needed("title"))?)?),
+                None => None,
+            },
+            kind: match input.kind {
+                Some(kind) => Some(kind.ok_or_else(|| needed("kind"))?),
+                None => None,
+            },
+            body: match input.body {
+                Some(Some(body)) => Some(normalize_body(&body)?),
+                Some(None) => Some(String::new()),
+                None => None,
+            },
+            append: input
+                .append
+                .map(|text| check_text("append", &text))
+                .transpose()?,
+            review_on: match input.review_on {
+                Some(Some(date)) => Some(Some(parse_date(&date)?)),
+                Some(None) => Some(None),
+                None => None,
+            },
+            source_url: input.source_url,
+            outcome: match input.outcome {
+                Some(Some(text)) => Some(Some(check_text("outcome", &text)?)),
+                Some(None) => Some(None),
+                None => None,
+            },
+        };
+        if let Some(Some(url)) = &edit.source_url {
+            check_url(url)?;
+        }
+        if edit.body.is_some() && edit.append.is_some() {
+            return Err("give body to replace the text or append to add to it, not both".into());
+        }
+        if edit.is_empty() {
+            return Err(
+                "nothing to change: give title, kind, body, append, review_on, source_url or outcome"
+                    .into(),
+            );
+        }
+        Ok(edit)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.kind.is_none()
+            && self.body.is_none()
+            && self.append.is_none()
+            && self.review_on.is_none()
+            && self.source_url.is_none()
+            && self.outcome.is_none()
+    }
+
+    /// The item as it should be afterwards.
+    pub fn apply(&self, item: &Item) -> Result<Item, String> {
+        let done = item.status == Status::Done;
+        if done && matches!(self.review_on, Some(Some(_))) {
+            return Err("this item is done, so a date would never bring it up: \
+                        run ravel reopen first"
+                .into());
+        }
+        if !done && self.outcome.is_some() {
+            return Err("this item is still open: give the outcome to ravel done".into());
+        }
+        let mut item = item.clone();
+        let content = &mut item.content;
+        if let Some(title) = &self.title {
+            content.title.clone_from(title);
+        }
+        if let Some(kind) = self.kind {
+            content.kind = kind;
+        }
+        if let Some(body) = &self.body {
+            content.body.clone_from(body);
+        }
+        if let Some(text) = &self.append {
+            content.body = appended(&normalize_body(&content.body)?, text);
+        }
+        if let Some(review_on) = self.review_on {
+            content.review_on = review_on;
+        }
+        if let Some(url) = &self.source_url {
+            content.source_url.clone_from(url);
+        }
+        // A hand-written item may already break this rule. Do not block other edits.
+        if self.kind.is_some() || self.review_on.is_some() {
+            check_date_kind(content.kind, content.review_on)?;
+        }
+        if let Some(outcome) = &self.outcome {
+            item.outcome.clone_from(outcome);
+        }
+        Ok(item)
+    }
+}
+
+/// Add a paragraph, unless a retry already added it.
+fn appended(body: &str, text: &str) -> String {
+    let paragraph = format!("\n\n{text}");
+    if body.is_empty() || body == text {
+        text.to_owned()
+    } else if body.ends_with(&paragraph) {
+        body.to_owned()
+    } else {
+        format!("{body}{paragraph}")
+    }
+}
+
+/// Close an item. Repeating it keeps the first closing time and outcome.
+pub fn close(item: &Item, now: Timestamp, outcome: Option<&str>) -> Result<Item, String> {
+    let mut item = item.clone();
+    if item.status == Status::Open {
+        item.status = Status::Done;
+        item.completed = Some(now);
+        if outcome.is_some() {
+            item.outcome = None;
+        }
+    }
+    match (outcome, &item.outcome) {
+        (Some(new), None) => item.outcome = Some(new.to_owned()),
+        (Some(new), Some(old)) if new != old => {
+            return Err("this item is already done with a different outcome: \
+                        change it with ravel edit"
+                .into());
+        }
+        _ => {}
+    }
+    Ok(item)
+}
+
+/// Bring a closed item back, without the record of its closing.
+pub fn reopen(item: &Item) -> Item {
+    match item.status {
+        Status::Open => item.clone(),
+        Status::Done => Item {
+            status: Status::Open,
+            completed: None,
+            outcome: None,
+            ..item.clone()
+        },
+    }
+}
+
+/// The names of the fields that differ, in the words of the edit command.
+pub fn changed(before: &Item, after: &Item) -> Vec<&'static str> {
+    let (old, new) = (&before.content, &after.content);
+    [
+        ("title", old.title != new.title),
+        ("kind", old.kind != new.kind),
+        ("body", old.plain_body() != new.plain_body()),
+        ("review_on", old.review_on != new.review_on),
+        ("source_url", old.source_url != new.source_url),
+        ("outcome", before.outcome != after.outcome),
+    ]
+    .into_iter()
+    .filter_map(|(name, differs)| differs.then_some(name))
+    .collect()
+}

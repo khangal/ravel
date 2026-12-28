@@ -56,7 +56,10 @@ fn a_new_item_can_be_shown_and_finished_by_its_ref() {
     let done = home.ravel(&dir, &["done", reference, "--json"], "").json();
     assert_eq!(
         done,
-        json!({"id": receipt["id"], "ref": reference, "status": "done"})
+        json!({
+        "id": receipt["id"], "ref": reference, "status": "done",
+        "completed": done["completed"], "outcome": null,
+        })
     );
     assert_eq!(shown(&home, &dir, reference)["status"], "done");
 }

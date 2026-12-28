@@ -42,13 +42,13 @@ Use immutable lowercase slugs matching [a-z0-9][a-z0-9_-]* in v1. A slug identif
 
 Every item has a ref such as ATLAS-K7Q2: the project slug in uppercase, a hyphen and a four-character code. The code is the last 20 bits of the item ID in Crockford base 32, which leaves out I, L, O and U. It is derived, never stored, so existing files need no change and every machine shows the same ref.
 
-Show and done accept a ref, the code alone, or a full ID. Ignore case, read O as 0, and I or L as 1. A ref names its project, so it works from any directory. Fail if -p names a different project. The code alone and a full ID are looked up in the current project or the one given with -p.
+Show, edit, done and reopen accept a ref, the code alone, or a full ID. Ignore case, read O as 0, and I or L as 1. A ref names its project, so it works from any directory. Fail if -p names a different project. The code alone and a full ID are looked up in the current project or the one given with -p.
 
 Capture never creates an ID whose code is already used in the project. Two machines can still do so before a sync. A ref that matches several items is an error that lists their full IDs and changes nothing.
 
 ## Item files
 
-An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are review_on (quoted YYYY-MM-DD), key and source_url. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
+An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are review_on (quoted YYYY-MM-DD), key, source_url, completed (quoted UTC RFC 3339) and outcome. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
 
 | Kind | Purpose | Example |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Status is open or done. Default open. Completed items stay in place. A missing k
 
 Every .md file under items must be a regular file named by its ID. Report any other .md file as malformed. Ignore dotfiles and other extensions. Reject symlinks at or below the projects directory. Create files and directories readable only by the user.
 
-One malformed record must not hide a reminder or block unrelated work. Context, and capture with a key, fail and name every malformed file. Capture without a key still succeeds. Show and done read only the requested item.
+One malformed record must not hide a reminder or block unrelated work. Context, and capture with a key, fail and name every malformed file. Capture without a key still succeeds. Show, edit, done and reopen read only the requested item.
 
 ## Capture input
 
@@ -76,26 +76,41 @@ Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the
 | 1 | init SLUG | Create project if absent and bind current directory. Repeat safely |
 | 1 | capture --json | Read one object on stdin and return id, ref, project, created_new, status and review_on |
 | 1 | context --json | Return the bounded project briefing below |
-| 1 | show REF --json | Return id, ref, project, kind, title, status, created, review_on, key, source_url and body, scoped to project |
-| 1 | done REF --json | Set status to done idempotently and return id, ref and status |
+| 1 | show REF --json | Return id, ref, project, kind, title, status, created, completed, outcome, review_on, key, source_url and body, scoped to project |
+| 1 | done REF [--outcome TEXT] --json | Close an item idempotently and return id, ref, status, completed and outcome |
 | 2 | hook session-start | Read a SessionStart event and report how many items are due |
 | 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
 | 3 | list [--json] | List every open item in the project, due or not |
+| 3 | list --done [--json] | List every closed item in the project, newest first |
+| 3 | edit REF --json | Read the fields to change on stdin and return id, ref, status, review_on and changed |
+| 3 | reopen REF --json | Open a closed item again and return id, ref, status, review_on and cleared |
 | 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
 | 3 | review --all [--json] | Explicit global review, including unassigned inbox once unbound capture exists |
 | 3 | project bind SLUG PATH | Add another checkout to an existing project |
 | 4 | validate --all | Check all metadata and records before synchronization |
 | 4 | sync | Explicit sync of the private data repository |
 
-Item commands allow -p SLUG to select a project explicitly. A write accepts a short reference only when it matches exactly one item. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. The receipt includes status, so a retry of completed work is not mistaken for a pending reminder. Changed content under the same key is an error that names the existing ID. Without a key every capture is distinct. To postpone an item, mark it done and capture a new one with a new key.
+Item commands allow -p SLUG to select a project explicitly. A write accepts a short reference only when it matches exactly one item. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. The receipt includes status, so a retry of completed work is not mistaken for a pending reminder. Changed content under the same key is an error that names the existing ID. Without a key every capture is distinct. To postpone an item, edit its review_on.
 
 JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
 
 Init prints a short confirmation that says whether it created the project or joined an existing one. It refuses a directory already bound to another project. It also refuses the home directory and its parents, and any directory that contains or sits inside the data store.
 
+## Changing a saved item
+
+Edit reads one JSON object of at most 1 MiB holding only the fields to change: title, kind, body, append, review_on, source_url and outcome. Null clears a field, except title and kind. Append adds a paragraph to the body and does nothing if the body already ends with it, so a retry is safe. Body replaces the whole text. Reject unknown fields, an object with nothing to change, and body together with append. The capture rules apply to every value. A new date needs an open item, and an outcome needs a closed one. The id, ref, key and created time never change. Changed names the fields that differ. An edit keeps no copy of the old value.
+
+Done records the current time as completed, and the outcome when one is given. Outcome - reads the text from stdin. Repeating done keeps the first time and outcome, and may add an outcome that is missing. A different outcome is an error, because edit is the way to correct one. Items closed before completed existed stay without it. Never invent a time.
+
+Reopen sets the status to open and removes completed and outcome. Cleared returns the removed values, or null when the item was already open.
+
+Each command holds the write lock and changes only the lines it is about. Comments, unknown fields, quoting and line endings stay as they are. When a field is written in a way that cannot be changed safely, such as a value spanning lines, fail, name the field and save nothing.
+
 ## Listing one project
 
 List shows all open items of every kind, without the five-item limit. Due items come first in briefing order, then follow-ups by future date, then the rest by creation time. JSON returns project, as_of and items, where each item has the briefing fields plus due. Like context, it fails and names malformed files. Without --json it prints text for a person.
+
+List --done shows closed items instead, the most recently closed first and those without a time last. Each item has the briefing fields plus completed_on, the local date or null, and outcome, shortened like a title.
 
 ## Views across projects
 

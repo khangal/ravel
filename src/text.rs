@@ -10,11 +10,15 @@ pub fn item_line(project: &str, item: &Item) -> String {
         (Kind::FollowUp, None) => "any day".to_owned(),
         (kind, _) => kind.as_str().to_owned(),
     };
-    format!(
-        "  {when:<10}  {}  {}\n",
-        reference::short(project, &item.id),
-        printable(&item.content.title)
+    line(
+        &when,
+        &reference::short(project, &item.id),
+        &item.content.title,
     )
+}
+
+pub fn line(when: &str, reference: &str, title: &str) -> String {
+    format!("  {when:<10}  {reference}  {}\n", printable(title))
 }
 
 /// Stored text may come from other tools, so never let it drive the terminal.

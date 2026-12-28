@@ -32,7 +32,10 @@ fn fixture_replay() {
             .json();
         assert_eq!(
             done,
-            json!({"id": FIXTURE_ID, "ref": "ATLAS-H6NW", "status": "done"})
+            json!({
+            "id": FIXTURE_ID, "ref": "ATLAS-H6NW", "status": "done",
+            "completed": done["completed"], "outcome": null,
+            })
         );
     }
     assert_eq!(context(THURSDAY)["items"], json!([]));

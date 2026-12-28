@@ -19,6 +19,7 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 
 - [x] Add list for one project, projects and explicit review --all across every project in the store.
 - [x] Give every item a short ref such as ATLAS-K7Q2 that show and done accept from any directory.
+- [x] Edit and reopen an item without changing its ref. Record when and how an item was closed, and list closed items.
 - [ ] Add unbound inbox capture, project bind and search. Include the unassigned inbox in review. Implement a second binding for an existing project on a different machine.
 - [ ] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
 - [x] Test five-item cap, omitted count and local date boundaries in Asia/Ulaanbaatar. Keep cross-project review opt-in.
@@ -31,4 +32,4 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 
 ## Later
 
-Consider snoozing, a scheduled personal digest for inactive projects and a rebuildable SQLite search cache after observing actual use. Avoid storing full chat transcripts by default.
+Consider a scheduled personal digest for inactive projects and a rebuildable SQLite search cache after observing actual use. Avoid storing full chat transcripts by default.

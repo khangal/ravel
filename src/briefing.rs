@@ -120,7 +120,8 @@ impl Entry {
     }
 }
 
-fn shorten(title: &str) -> String {
+/// Keep listings small. Show returns the full text.
+pub fn shorten(title: &str) -> String {
     if title.chars().count() <= MAX_TITLE {
         return title.to_owned();
     }

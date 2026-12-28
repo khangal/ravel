@@ -9,8 +9,9 @@ use toml_edit::DocumentMut;
 
 use crate::error::{Error, Result};
 use crate::files;
-use crate::record::{Item, Status, check_id, mark_done};
+use crate::record::{Item, check_id};
 use crate::reference::{self, Reference};
+use crate::rewrite::rewrite;
 
 /// Slugs name directories, so this also keeps paths inside the store.
 pub fn check_slug(slug: &str) -> Result<()> {
@@ -192,15 +193,22 @@ impl Project {
         files::create(&dir.join(format!("{}.md", item.id)), &bytes)
     }
 
-    /// Mark an item done. Repeating it changes nothing.
-    pub fn complete(&self, id: &str) -> Result<()> {
-        let (path, bytes, item) = self.load(id)?;
-        if item.status == Status::Done {
-            return Ok(());
+    /// Change one item and return it before and after. The caller holds the lock.
+    pub fn update(
+        &self,
+        id: &str,
+        change: impl FnOnce(&Item) -> std::result::Result<Item, String>,
+    ) -> Result<(Item, Item)> {
+        let (path, bytes, before) = self.load(id)?;
+        let after = change(&before).map_err(|problem| {
+            Error::invalid(format!("{}: {problem}", reference::short(&self.slug, id)))
+        })?;
+        if !after.same_as(&before) {
+            let edited = rewrite(&bytes, &after)
+                .map_err(|problem| Error::storage(format!("{}: {problem}", path.display())))?;
+            files::replace(&path, &bytes, &edited)?;
         }
-        let edited = mark_done(&bytes, id)
-            .map_err(|problem| Error::storage(format!("{}: {problem}", path.display())))?;
-        files::replace(&path, &bytes, &edited)
+        Ok((before, after))
     }
 
     fn load(&self, id: &str) -> Result<(PathBuf, Vec<u8>, Item)> {

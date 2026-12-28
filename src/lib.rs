@@ -2,6 +2,7 @@
 //! See SPEC.md for the command contract.
 
 mod briefing;
+mod change;
 mod config;
 mod env;
 mod error;
@@ -11,6 +12,7 @@ mod listing;
 mod overview;
 mod record;
 mod reference;
+mod rewrite;
 mod store;
 mod text;
 
@@ -25,8 +27,9 @@ use serde_json::{Value, json};
 use uuid::{NoContext, Uuid};
 
 use briefing::Briefing;
+use change::Edit;
 use config::Config;
-use listing::Listing;
+use listing::{Closed, Listing};
 use overview::Survey;
 use record::{Capture, Item, Status};
 use reference::Reference;
@@ -54,6 +57,20 @@ Example:
     "review_on": "2026-12-30",
     "key": "atlas-rollout-42-blue"
   }
+  JSON"#;
+
+const EDIT_HELP: &str = r#"Give only the fields to change. Use null to clear one.
+  title       One line
+  kind        follow_up, inbox, reference or decision
+  body        Replaces the whole text
+  append      Adds a paragraph to the end of the text
+  review_on   YYYY-MM-DD, the first day to bring it up (follow_up only)
+  source_url  A related http or https link
+  outcome     How it ended (closed items only)
+
+Example:
+  ravel edit ATLAS-K7Q2 --json <<'JSON'
+  {"review_on": "2027-01-04"}
   JSON"#;
 
 /// Remember deferred work and bring it back in the next session.
@@ -87,8 +104,28 @@ enum Command {
         #[command(flatten)]
         scope: Scope,
     },
+    /// Change one item from a JSON object on stdin
+    #[command(after_help = EDIT_HELP)]
+    Edit {
+        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+        #[arg(value_name = "REF")]
+        reference: String,
+        #[command(flatten)]
+        scope: Scope,
+    },
     /// Mark one item done
     Done {
+        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+        #[arg(value_name = "REF")]
+        reference: String,
+        /// How it ended, or - to read the text from stdin
+        #[arg(long, value_name = "TEXT")]
+        outcome: Option<String>,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Bring a done item back
+    Reopen {
         /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
         #[arg(value_name = "REF")]
         reference: String,
@@ -97,6 +134,9 @@ enum Command {
     },
     /// List every open item in this project, due or not
     List {
+        /// List closed items instead, newest first
+        #[arg(long)]
+        done: bool,
         /// Print one JSON object instead of text
         #[arg(long)]
         json: bool,
@@ -195,17 +235,27 @@ fn execute(
             let (project, id) = locate(env, &reference, scope, warnings)?;
             show(&project, &id)?
         }
-        Command::Done { reference, scope } => {
+        Command::Edit { reference, scope } => {
             let (project, id) = locate(env, &reference, scope, warnings)?;
-            let _lock = files::lock(&env.config_dir)?;
-            project.complete(&id)?;
-            json!({
-                "id": id,
-                "ref": reference::short(&project.slug, &id),
-                "status": Status::Done,
-            })
+            edit(env, &project, &id, stdin)?
         }
-        Command::List { json, project } => return list(env, Scope { json, project }, warnings),
+        Command::Done {
+            reference,
+            outcome,
+            scope,
+        } => {
+            let (project, id) = locate(env, &reference, scope, warnings)?;
+            done(env, &project, &id, outcome, stdin)?
+        }
+        Command::Reopen { reference, scope } => {
+            let (project, id) = locate(env, &reference, scope, warnings)?;
+            reopen(env, &project, &id)?
+        }
+        Command::List {
+            done,
+            json,
+            project,
+        } => return list(env, done, Scope { json, project }, warnings),
         Command::Projects { json } => return projects(env, json, warnings),
         Command::Review { all: _, json } => return review(env, json, warnings),
         Command::Hook {
@@ -277,6 +327,8 @@ fn capture(env: &Env, project: &Project, stdin: &mut dyn Read) -> Result<Value> 
         id: reference::unused(&project.ids()?, || new_id(now)),
         status: Status::Open,
         created: whole_seconds(now)?,
+        completed: None,
+        outcome: None,
         content,
     };
     project.add(&item)?;
@@ -350,12 +402,78 @@ fn session_start(env: &Env, stdin: &mut dyn Read, warnings: &mut Vec<String>) ->
     })
 }
 
-fn list(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+fn edit(env: &Env, project: &Project, id: &str, stdin: &mut dyn Read) -> Result<Value> {
+    let edit = Edit::from_json(&read_input(stdin)?).map_err(Error::Invalid)?;
+    let _lock = files::lock(&env.config_dir)?;
+    let (before, after) = project.update(id, |item| edit.apply(item))?;
+    Ok(json!({
+        "id": id,
+        "ref": reference::short(&project.slug, id),
+        "status": after.status,
+        "review_on": after.content.review_on,
+        "changed": change::changed(&before, &after),
+    }))
+}
+
+fn done(
+    env: &Env,
+    project: &Project,
+    id: &str,
+    outcome: Option<String>,
+    stdin: &mut dyn Read,
+) -> Result<Value> {
+    let outcome = match outcome {
+        Some(dash) if dash == "-" => Some(
+            String::from_utf8(read_input(stdin)?)
+                .map_err(|_| Error::invalid("the outcome is not UTF-8 text"))?,
+        ),
+        given => given,
+    };
+    let outcome = outcome
+        .map(|text| record::check_text("outcome", &text))
+        .transpose()
+        .map_err(Error::Invalid)?;
+    let now = whole_seconds(env.now.timestamp())?;
+    let _lock = files::lock(&env.config_dir)?;
+    let (_, item) = project.update(id, |item| change::close(item, now, outcome.as_deref()))?;
+    Ok(json!({
+        "id": id,
+        "ref": reference::short(&project.slug, id),
+        "status": item.status,
+        "completed": item.completed,
+        "outcome": item.outcome,
+    }))
+}
+
+fn reopen(env: &Env, project: &Project, id: &str) -> Result<Value> {
+    let _lock = files::lock(&env.config_dir)?;
+    let (before, item) = project.update(id, |item| Ok(change::reopen(item)))?;
+    let cleared = (before.status == Status::Done)
+        .then(|| json!({"completed": before.completed, "outcome": before.outcome}));
+    Ok(json!({
+        "id": id,
+        "ref": reference::short(&project.slug, id),
+        "status": item.status,
+        "review_on": item.content.review_on,
+        "cleared": cleared,
+    }))
+}
+
+fn list(env: &Env, done: bool, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
     warn_unknown_zone(env, warnings);
     let json = scope.json;
     let project = required(env, scope, warnings)?;
     let items = project.scan()?.complete(&project.slug)?;
-    let listing = Listing::new(&project.slug, &items, env.now.date(), env.now.time_zone());
+    let (today, tz) = (env.now.date(), env.now.time_zone());
+    if done {
+        let closed = Closed::new(&project.slug, &items, today, tz);
+        return Ok(if json {
+            json!(closed).to_string()
+        } else {
+            closed.text()
+        });
+    }
+    let listing = Listing::new(&project.slug, &items, today, tz);
     Ok(if json {
         json!(listing.output()).to_string()
     } else {
@@ -408,6 +526,8 @@ fn show(project: &Project, id: &str) -> Result<Value> {
         "title": content.title,
         "status": item.status,
         "created": item.created,
+        "completed": item.completed,
+        "outcome": item.outcome,
         "review_on": content.review_on,
         "key": content.key,
         "source_url": content.source_url,
