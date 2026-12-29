@@ -125,7 +125,8 @@ fn closing_records_when_and_how_it_ended() {
         list,
         json!({"project": "atlas", "as_of": "2026-12-30", "items": [{
             "id": FIXTURE_ID, "ref": REF, "kind": "follow_up",
-            "title": "Review blue deployment before removal", "review_on": "2026-12-30",
+            "title": "Review blue deployment before removal", "next": null,
+            "waiting_on": null, "wait_over": false, "review_on": "2026-12-30",
             "completed_on": "2026-12-30", "outcome": "Removed blue, no errors",
         }]})
     );
@@ -234,7 +235,7 @@ fn a_new_date_keeps_the_item_and_everything_else_in_its_file() {
         assert_eq!(
             receipt,
             json!({
-                "id": FIXTURE_ID, "ref": REF, "status": "open",
+                "id": FIXTURE_ID, "ref": REF, "status": "open", "waiting_on": null,
                 "review_on": "2027-01-04", "changed": ["review_on"],
             })
         );

@@ -42,6 +42,10 @@ pub struct Capture {
     pub kind: Kind,
     pub title: String,
     pub body: String,
+    /// The very next step, for when the title does not already say it.
+    pub next: Option<String>,
+    /// What has to happen first. A ref names another item.
+    pub waiting_on: Option<String>,
     pub review_on: Option<Date>,
     pub key: Option<String>,
     pub source_url: Option<String>,
@@ -65,6 +69,8 @@ struct CaptureInput {
     kind: Option<Kind>,
     title: String,
     body: Option<String>,
+    next: Option<String>,
+    waiting_on: Option<String>,
     review_on: Option<String>,
     key: Option<String>,
     source_url: Option<String>,
@@ -81,10 +87,14 @@ impl Capture {
             serde_json::from_slice(input).map_err(|e| format!("invalid capture: {e}"))?;
 
         let kind = input.kind.unwrap_or(Kind::Inbox);
-        let title = check_title(&input.title)?;
+        let title = check_line("title", &input.title)?;
         let body = normalize_body(&input.body.unwrap_or_default())?;
+        let line =
+            |name: &str, text: Option<String>| text.map(|text| check_line(name, &text)).transpose();
+        let next = line("next", input.next)?;
+        let waiting_on = line("waiting_on", input.waiting_on)?;
         let review_on = input.review_on.as_deref().map(parse_date).transpose()?;
-        check_date_kind(kind, review_on)?;
+        check_selection(kind, review_on, waiting_on.as_deref())?;
         if let Some(key) = &input.key
             && (key.trim().is_empty() || !is_single_line(key))
         {
@@ -97,6 +107,8 @@ impl Capture {
             kind,
             title,
             body,
+            next,
+            waiting_on,
             review_on,
             key: input.key,
             source_url: input.source_url,
@@ -127,6 +139,8 @@ struct FrontMatter {
     created: String,
     completed: Option<String>,
     outcome: Option<String>,
+    next: Option<String>,
+    waiting_on: Option<String>,
     review_on: Option<String>,
     key: Option<String>,
     source_url: Option<String>,
@@ -185,6 +199,8 @@ impl Item {
         }
         let (title, body_start) = split_title(parts.markdown)?;
         let (title, body) = (&parts.markdown[title], &parts.markdown[body_start..]);
+        // Someone may clear a field by hand and leave empty quotes.
+        let given = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         Ok(Self {
             id: front.id,
             status: front.status,
@@ -198,6 +214,8 @@ impl Item {
                 kind: front.kind,
                 title: title.to_owned(),
                 body: trim_blank_lines(body).to_owned(),
+                next: given(front.next),
+                waiting_on: given(front.waiting_on),
                 review_on: front.review_on.as_deref().map(parse_date).transpose()?,
                 key: front.key,
                 source_url: front.source_url,
@@ -206,13 +224,24 @@ impl Item {
     }
 
     pub fn render(&self) -> String {
-        let [kind, status, review_on, source_url, completed, outcome] = front_fields(self);
+        let [
+            kind,
+            status,
+            next,
+            waiting_on,
+            review_on,
+            source_url,
+            completed,
+            outcome,
+        ] = front_fields(self);
         let fields = [
             ("version", Some("1".to_owned())),
             ("id", Some(quote(&self.id))),
             kind,
             status,
             ("created", Some(quote(&self.created.to_string()))),
+            next,
+            waiting_on,
             review_on,
             ("key", self.content.key.as_deref().map(quote)),
             source_url,
@@ -243,7 +272,7 @@ impl Item {
 }
 
 /// The front matter fields that can change, as they are written in a file.
-pub fn front_fields(item: &Item) -> [(&'static str, Option<String>); 6] {
+pub fn front_fields(item: &Item) -> [(&'static str, Option<String>); 8] {
     let content = &item.content;
     let status = match item.status {
         Status::Open => "open",
@@ -253,6 +282,8 @@ pub fn front_fields(item: &Item) -> [(&'static str, Option<String>); 6] {
     [
         ("kind", Some(content.kind.as_str().to_owned())),
         ("status", Some(status.to_owned())),
+        ("next", quoted(&content.next)),
+        ("waiting_on", quoted(&content.waiting_on)),
         (
             "review_on",
             content.review_on.map(|d| quote(&d.to_string())),
@@ -293,26 +324,37 @@ pub fn split_title(markdown: &str) -> Result<(Range<usize>, usize), String> {
     Err("missing # title".into())
 }
 
-pub fn check_title(title: &str) -> Result<String, String> {
-    let title = title.trim();
-    if title.is_empty() {
-        return Err("title is empty".into());
+/// One line that must say something, without the space around it.
+pub fn check_line(name: &str, text: &str) -> Result<String, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(format!("{name} is empty"));
     }
-    if !is_single_line(title) {
-        return Err("title must be a single line without control characters".into());
-    }
-    Ok(title.to_owned())
-}
-
-/// Only a follow-up is ever selected by date.
-pub fn check_date_kind(kind: Kind, review_on: Option<Date>) -> Result<(), String> {
-    if review_on.is_some() && kind != Kind::FollowUp {
+    if !is_single_line(text) {
         return Err(format!(
-            "review_on needs kind follow_up, because a {} is never selected by date",
-            kind.as_str()
+            "{name} must be a single line without control characters"
         ));
     }
-    Ok(())
+    Ok(text.to_owned())
+}
+
+/// Only a follow-up is brought up by a date or by the end of a wait.
+pub fn check_selection(
+    kind: Kind,
+    review_on: Option<Date>,
+    waiting_on: Option<&str>,
+) -> Result<(), String> {
+    let name = kind.as_str();
+    match kind {
+        Kind::FollowUp => Ok(()),
+        _ if review_on.is_some() => Err(format!(
+            "review_on needs kind follow_up, because a {name} is never selected by date"
+        )),
+        _ if waiting_on.is_some() => Err(format!(
+            "waiting_on needs kind follow_up, because a {name} never waits for anything"
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Text that must say something, normalized like a body.

@@ -8,14 +8,17 @@ use serde::Serialize;
 
 use crate::briefing::{Entry, due, shorten};
 use crate::record::{Item, Kind, Status};
-use crate::text::{item_line, line, printable};
+use crate::text::{detail, item_line, line, printable};
+use crate::waiting::Waits;
 
 /// Open items split by when they come up, each group in display order.
 pub struct Listing<'a> {
     project: &'a str,
     as_of: Date,
+    waits: &'a Waits,
     due: Vec<&'a Item>,
     upcoming: Vec<&'a Item>,
+    waiting: Vec<&'a Item>,
     other: Vec<&'a Item>,
 }
 
@@ -34,8 +37,14 @@ struct Row {
 }
 
 impl<'a> Listing<'a> {
-    pub fn new(project: &'a str, items: &'a [Item], today: Date, tz: &TimeZone) -> Self {
-        let due: Vec<_> = due(items.iter().map(|item| (project, item)), today, tz)
+    pub fn new(
+        project: &'a str,
+        items: &'a [Item],
+        waits: &'a Waits,
+        today: Date,
+        tz: &TimeZone,
+    ) -> Self {
+        let due: Vec<_> = due(items.iter().map(|item| (project, item)), waits, today, tz)
             .into_iter()
             .map(|(_, item)| item)
             .collect();
@@ -43,13 +52,17 @@ impl<'a> Listing<'a> {
             .iter()
             .filter(|item| item.status == Status::Open && !due.iter().any(|d| d.id == item.id))
             .partition(|item| item.content.kind == Kind::FollowUp);
+        let mut waiting: Vec<_> = upcoming.extract_if(.., |item| waits.holds(item)).collect();
         upcoming.sort_by_key(|item| (item.content.review_on, &item.id));
+        waiting.sort_by_key(|item| (item.created, &item.id));
         other.sort_by_key(|item| (item.created, &item.id));
         Self {
             project,
             as_of: today,
+            waits,
             due,
             upcoming,
+            waiting,
             other,
         }
     }
@@ -59,13 +72,14 @@ impl<'a> Listing<'a> {
             items
                 .iter()
                 .map(|item| Row {
-                    entry: Entry::new(self.project, item),
+                    entry: Entry::new(self.project, item, self.waits),
                     due,
                 })
                 .collect()
         };
         let mut items = rows(&self.due, true);
         items.extend(rows(&self.upcoming, false));
+        items.extend(rows(&self.waiting, false));
         items.extend(rows(&self.other, false));
         Output {
             project: self.project,
@@ -75,7 +89,13 @@ impl<'a> Listing<'a> {
     }
 
     pub fn text(&self) -> String {
-        let open = self.due.len() + self.upcoming.len() + self.other.len();
+        let groups = [
+            ("Due", &self.due),
+            ("Upcoming", &self.upcoming),
+            ("Waiting", &self.waiting),
+            ("Other", &self.other),
+        ];
+        let open: usize = groups.iter().map(|(_, items)| items.len()).sum();
         if open == 0 {
             return format!("Nothing open in {}\n", self.project);
         }
@@ -85,15 +105,15 @@ impl<'a> Listing<'a> {
             self.due.len(),
             self.as_of
         );
-        for (heading, items) in [
-            ("Due", &self.due),
-            ("Upcoming", &self.upcoming),
-            ("Other", &self.other),
-        ] {
+        for (heading, items) in groups {
             if !items.is_empty() {
                 out.push_str(&format!("\n{heading}\n"));
             }
-            out.extend(items.iter().map(|item| item_line(self.project, item)));
+            out.extend(
+                items
+                    .iter()
+                    .map(|item| item_line(self.project, item, self.waits)),
+            );
         }
         out
     }
@@ -124,7 +144,7 @@ impl<'a> Closed<'a> {
             .collect();
         closed.sort_by_key(|item| Reverse((item.completed, item.created, &item.id)));
         let row = |item: &Item| ClosedRow {
-            entry: Entry::new(project, item),
+            entry: Entry::new(project, item, &Waits::default()),
             completed_on: item
                 .completed
                 .map(|time| time.to_zoned_datetime(tz.clone()).date()),
@@ -155,7 +175,7 @@ impl<'a> Closed<'a> {
                 } else {
                     ""
                 };
-                out += &format!("{:14}{}{more}\n", "", printable(first));
+                out += &detail(&format!("{}{more}", printable(first)));
             }
         }
         out

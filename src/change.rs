@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Deserializer};
 
 use crate::record::{
-    Item, Kind, Status, check_date_kind, check_text, check_title, check_url, normalize_body,
+    Item, Kind, Status, check_line, check_selection, check_text, check_url, normalize_body,
     parse_date,
 };
 
@@ -20,6 +20,10 @@ struct EditInput {
     #[serde(default, deserialize_with = "given")]
     body: Option<Option<String>>,
     append: Option<String>,
+    #[serde(default, deserialize_with = "given")]
+    next: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    waiting_on: Option<Option<String>>,
     #[serde(default, deserialize_with = "given")]
     review_on: Option<Option<String>>,
     #[serde(default, deserialize_with = "given")]
@@ -42,6 +46,9 @@ pub struct Edit {
     kind: Option<Kind>,
     body: Option<String>,
     append: Option<String>,
+    next: Option<Option<String>>,
+    /// The store has to check the item this may name.
+    pub waiting_on: Option<Option<String>>,
     review_on: Option<Option<Date>>,
     source_url: Option<Option<String>>,
     outcome: Option<Option<String>>,
@@ -57,9 +64,13 @@ impl Edit {
         let input: EditInput =
             serde_json::from_slice(input).map_err(|e| format!("invalid edit: {e}"))?;
         let needed = |name: &str| format!("{name} cannot be cleared, every item needs one");
+        let line = |name: &str, value: Option<Option<String>>| match value {
+            Some(Some(text)) => check_line(name, &text).map(|text| Some(Some(text))),
+            cleared_or_absent => Ok(cleared_or_absent),
+        };
         let edit = Self {
             title: match input.title {
-                Some(title) => Some(check_title(&title.ok_or_else(|| needed("title"))?)?),
+                Some(title) => Some(check_line("title", &title.ok_or_else(|| needed("title"))?)?),
                 None => None,
             },
             kind: match input.kind {
@@ -75,6 +86,8 @@ impl Edit {
                 .append
                 .map(|text| check_text("append", &text))
                 .transpose()?,
+            next: line("next", input.next)?,
+            waiting_on: line("waiting_on", input.waiting_on)?,
             review_on: match input.review_on {
                 Some(Some(date)) => Some(Some(parse_date(&date)?)),
                 Some(None) => Some(None),
@@ -95,7 +108,8 @@ impl Edit {
         }
         if edit.is_empty() {
             return Err(
-                "nothing to change: give title, kind, body, append, review_on, source_url or outcome"
+                "nothing to change: give title, kind, body, append, next, waiting_on, \
+                 review_on, source_url or outcome"
                     .into(),
             );
         }
@@ -107,6 +121,8 @@ impl Edit {
             && self.kind.is_none()
             && self.body.is_none()
             && self.append.is_none()
+            && self.next.is_none()
+            && self.waiting_on.is_none()
             && self.review_on.is_none()
             && self.source_url.is_none()
             && self.outcome.is_none()
@@ -115,8 +131,10 @@ impl Edit {
     /// The item as it should be afterwards.
     pub fn apply(&self, item: &Item) -> Result<Item, String> {
         let done = item.status == Status::Done;
-        if done && matches!(self.review_on, Some(Some(_))) {
-            return Err("this item is done, so a date would never bring it up: \
+        if done
+            && (matches!(self.review_on, Some(Some(_))) || matches!(self.waiting_on, Some(Some(_))))
+        {
+            return Err("this item is done, so nothing would bring it up again: \
                         run ravel reopen first"
                 .into());
         }
@@ -137,6 +155,12 @@ impl Edit {
         if let Some(text) = &self.append {
             content.body = appended(&normalize_body(&content.body)?, text);
         }
+        if let Some(next) = &self.next {
+            content.next.clone_from(next);
+        }
+        if let Some(waiting_on) = &self.waiting_on {
+            content.waiting_on.clone_from(waiting_on);
+        }
         if let Some(review_on) = self.review_on {
             content.review_on = review_on;
         }
@@ -144,8 +168,12 @@ impl Edit {
             content.source_url.clone_from(url);
         }
         // A hand-written item may already break this rule. Do not block other edits.
-        if self.kind.is_some() || self.review_on.is_some() {
-            check_date_kind(content.kind, content.review_on)?;
+        if self.kind.is_some() || self.review_on.is_some() || self.waiting_on.is_some() {
+            check_selection(
+                content.kind,
+                content.review_on,
+                content.waiting_on.as_deref(),
+            )?;
         }
         if let Some(outcome) = &self.outcome {
             item.outcome.clone_from(outcome);
@@ -208,6 +236,8 @@ pub fn changed(before: &Item, after: &Item) -> Vec<&'static str> {
         ("title", old.title != new.title),
         ("kind", old.kind != new.kind),
         ("body", old.plain_body() != new.plain_body()),
+        ("next", old.next != new.next),
+        ("waiting_on", old.waiting_on != new.waiting_on),
         ("review_on", old.review_on != new.review_on),
         ("source_url", old.source_url != new.source_url),
         ("outcome", before.outcome != after.outcome),

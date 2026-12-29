@@ -8,7 +8,7 @@ Only init and explicit binding commands change the registry. If project creation
 
 ## Read and write path
 
-Use modules for command parsing, project resolution, record parsing, storage and briefing selection. Inject time and paths. Walk only the selected project's items. Skip temporary files. Reject symlink escapes and unsafe slugs. Preserve body bytes and unknown fields by changing only a validated scalar status line. Reject ambiguous edits.
+Use modules for command parsing, project resolution, record parsing, storage and briefing selection. Inject time and paths. Walk only the selected project's items. The one exception is a follow-up that waits for an item in another project: read that single item, use only whether it is done, and never show anything else from it. Skip temporary files. Reject symlink escapes and unsafe slugs. Preserve body bytes and unknown fields by changing only a validated scalar status line. Reject ambiguous edits.
 
 Serialize CLI writes with a local advisory lock outside the synced tree, including the retry-key check. Create files without overwriting. For updates, compare original bytes before replacing, flush a sibling temporary file and rename atomically. External editors can bypass locks. Report conflicts instead of claiming the change succeeded. Never rewrite a malformed record on read.
 

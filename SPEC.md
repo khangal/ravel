@@ -22,7 +22,7 @@ JSON
 ravel context --json
 ```
 
-Use JSON on stdin for arbitrary text. Pass titles, URLs and notes as data without interpolating them into shell commands. Use one record for each independently completable action. If a date is uncertain, preserve the condition in the body and leave review_on absent. Never invent a timestamp, issue URL or deployment ID.
+Use JSON on stdin for arbitrary text. Pass titles, URLs and notes as data without interpolating them into shell commands. Use one record for each independently completable action. If a date is uncertain, name the condition in waiting_on and leave review_on absent. Never invent a timestamp, issue URL or deployment ID.
 
 ## Files
 
@@ -50,7 +50,7 @@ Capture never creates an ID whose code is already used in the project. Two machi
 
 ## Item files
 
-An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are review_on (quoted YYYY-MM-DD), key, source_url, completed (quoted UTC RFC 3339) and outcome. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
+An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are next, waiting_on, review_on (quoted YYYY-MM-DD), key, source_url, completed (quoted UTC RFC 3339) and outcome. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
 
 | Kind | Purpose | Example |
 | --- | --- | --- |
@@ -67,24 +67,25 @@ One malformed record must not hide a reminder or block unrelated work. Context, 
 
 ## Capture input
 
-Read one JSON object of at most 1 MiB. Accept kind, title, body, review_on, key and source_url. Only title is required. Treat null as absent. Reject unknown or repeated fields, titles that are empty or span lines, NUL characters, blank keys and URLs that are not http or https. Reject review_on on any kind except follow_up, because only follow-ups are selected by date.
+Read one JSON object of at most 1 MiB. Accept kind, title, body, next, waiting_on, review_on, key and source_url. Only title is required. Treat null as absent. Reject unknown or repeated fields, a title, next or waiting_on that is empty or spans lines, NUL characters, blank keys and URLs that are not http or https. Reject review_on and waiting_on on any kind except follow_up, because only follow-ups are selected by them.
 
-Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the body and drop blank lines around it. An absent body equals an empty one. Compare a retry with the saved file as it is now, including hand edits.
+Normalize before writing or comparing. Trim the title, next and waiting_on. Convert CRLF to LF in the body and drop blank lines around it. An absent body equals an empty one. Compare a retry with the saved file as it is now, including hand edits.
 
 ## Commands by milestone
 
 | Stage | Command | Behavior |
 | --- | --- | --- |
 | 1 | init SLUG | Create project if absent and bind current directory. Repeat safely |
-| 1 | capture --json | Read one object on stdin and return id, ref, project, created_new, status and review_on |
+| 1 | capture --json | Read one object on stdin and return id, ref, project, created_new, status, waiting_on and review_on |
 | 1 | context --json | Return the bounded project briefing below |
-| 1 | show REF --json | Return id, ref, project, kind, title, status, created, completed, outcome, review_on, key, source_url and body, scoped to project |
+| 1 | show REF --json | Return id, ref, project, kind, title, status, created, completed, outcome, next, waiting_on, review_on, key, source_url and body, scoped to project |
 | 1 | done REF [--outcome TEXT] --json | Close an item idempotently and return id, ref, status, completed and outcome |
 | 2 | hook session-start | Read a SessionStart event and report how many items are due |
-| 3 | search QUERY --json | Case-insensitive literal match against title, body and URL, including done items |
+| 3 | search WORDS [--json] | Find the items in the project that hold every word, including done items |
+| 3 | search WORDS --all [--json] | The same in every project |
 | 3 | list [--json] | List every open item in the project, due or not |
 | 3 | list --done [--json] | List every closed item in the project, newest first |
-| 3 | edit REF --json | Read the fields to change on stdin and return id, ref, status, review_on and changed |
+| 3 | edit REF --json | Read the fields to change on stdin and return id, ref, status, waiting_on, review_on and changed |
 | 3 | reopen REF --json | Open a closed item again and return id, ref, status, review_on and cleared |
 | 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
 | 3 | review --all [--json] | Explicit global review, including unassigned inbox once unbound capture exists |
@@ -102,7 +103,7 @@ Init prints a short confirmation that says whether it created the project or joi
 
 ## Changing a saved item
 
-Edit reads one JSON object of at most 1 MiB holding only the fields to change: title, kind, body, append, review_on, source_url and outcome. Null clears a field, except title and kind. Append adds a paragraph to the body and does nothing if the body already ends with it, so a retry is safe. Body replaces the whole text. Reject unknown fields, an object with nothing to change, and body together with append. The capture rules apply to every value. A new date needs an open item, and an outcome needs a closed one. The id, ref, key and created time never change. Changed names the fields that differ. An edit keeps no copy of the old value.
+Edit reads one JSON object of at most 1 MiB holding only the fields to change: title, kind, body, append, next, waiting_on, review_on, source_url and outcome. Null clears a field, except title and kind. Append adds a paragraph to the body and does nothing if the body already ends with it, so a retry is safe. Body replaces the whole text. Reject unknown fields, an object with nothing to change, and body together with append. The capture rules apply to every value. A new date or waiting_on needs an open item, and an outcome needs a closed one. The id, ref, key and created time never change. Changed names the fields that differ. An edit keeps no copy of the old value.
 
 Done records the current time as completed, and the outcome when one is given. Outcome - reads the text from stdin. Repeating done keeps the first time and outcome, and may add an outcome that is missing. A different outcome is an error, because edit is the way to correct one. Items closed before completed existed stay without it. Never invent a time.
 
@@ -110,11 +111,31 @@ Reopen sets the status to open and removes completed and outcome. Cleared return
 
 Each command holds the write lock and changes only the lines it is about. Comments, unknown fields, quoting and line endings stay as they are. When a field is written in a way that cannot be changed safely, such as a value spanning lines, fail, name the field and save nothing.
 
+## Waiting for something
+
+Next is one line with the very next step, for when the title does not already say it. Waiting_on is one line that says what has to happen first: a deploy, a person or another item. Both are optional.
+
+A follow-up that waits is due when its review_on arrives, which then means the day to check again, or when its wait is over. Without a date nothing brings it up in the meantime, so context and review return how many there are as waiting, and list shows them in their own group.
+
+Ravel knows that a wait is over only when waiting_on names another item and that item is done. All of the text must be a ref with its project, such as ATLAS-K7Q2. The item may be in another project, which is asked only whether that item is done. This is worked out on every read and never stored, so reopening the item starts the wait again. For anything else, someone has to clear waiting_on.
+
+Capture and edit write such a ref in capitals. They refuse one that matches no item or several, and an item that waits for itself, because a typo would wait forever. A ref whose project is not in the store is plain text, because other trackers use names of the same shape. If the item cannot be read later, warn on stderr and keep waiting.
+
+## Search
+
+Split the arguments at spaces. An item matches when every word appears somewhere in its title, body, next, waiting_on, source_url or outcome, in any order. Ignore case. A word is plain text, never a pattern, and may be part of a longer one, so worker.rs finds src/queue/worker.rs:42. A whole ref also matches its own item.
+
+Return project, items and unreadable. Each item has id, ref, kind, status, title, next, source_url and excerpt. Excerpt is the first line that explains the match, shortened like a title, or null when the title does. Open items come first, then closed ones, each from new to old. There is no limit.
+
+Without --all, project is the slug. Like list, search fails and names malformed files, because a hidden item is not the same as no result. With --all, project is null and a project that cannot be read is named in unreadable.
+
 ## Choosing the folder
 
 Store FOLDER holds the write lock, copies every project and saves the setting only after reading the copies back. It accepts a path relative to the current directory and creates only the last part of it. Files already there with the same content are left alone, so repeating the command is safe. Dotfiles are not copied. Any other file is, readable or not. The old folder never changes.
 
 Exit 2 for a folder that is not a directory, has a missing parent, holds other files, or overlaps the current store or a bound checkout. Exit 1, naming the items, when both folders have a file with different content, and when a project there is incomplete. Change nothing in either case.
+
+On macOS, before reading a project with items that the sync service has not downloaded yet, say so on stderr with their number. Checking this must not start a download.
 
 When the chosen folder is missing, every command that needs items fails with exit 1 and creates nothing. Store FOLDER then works only if the new folder already has projects.
 
@@ -128,13 +149,13 @@ With --keep, hold the write lock, replace the item's file with the chosen versio
 
 ## Listing one project
 
-List shows all open items of every kind, without the five-item limit. Due items come first in briefing order, then follow-ups by future date, then the rest by creation time. JSON returns project, as_of and items, where each item has the briefing fields plus due. Like context, it fails and names malformed files. Without --json it prints text for a person.
+List shows all open items of every kind, without the five-item limit. Due items come first in briefing order, then follow-ups by future date, then those that wait without a date, then the rest by creation time. JSON returns project, as_of and items, where each item has the briefing fields plus due. Like context, it fails and names malformed files. Without --json it prints text for a person.
 
 List --done shows closed items instead, the most recently closed first and those without a time last. Each item has the briefing fields plus completed_on, the local date or null, and outcome, shortened like a title.
 
 ## Views across projects
 
-Projects and review read every project in the store, from any directory. They are for explicit requests only. Context and the hook never include another project. Projects returns as_of, projects and unreadable. Each project has project, due, open and paths. Review returns as_of, items, omitted and unreadable.
+Projects and review read every project in the store, from any directory. They are for explicit requests only. Context and the hook never include another project. Projects returns as_of, projects and unreadable. Each project has project, due, open and paths. Review returns as_of, items, omitted, waiting and unreadable.
 
 A project that cannot be read, or that is bound here but missing from the store, does not block the others. Name it in unreadable and put the details on stderr.
 
@@ -148,7 +169,7 @@ When the items of a project cannot be read, print a fixed sentence asking the ag
 
 ## Briefing rules
 
-1. Select open follow-ups with review_on absent or on/before the local date. Sort dated items earliest first, then undated by creation time. Break ties by ID.
+1. Select open follow-ups with review_on absent or on/before the local date. Leave out one that has waiting_on and no date, and include one whose wait is over whatever its date. Sort dated items earliest first, then undated by creation time. Break ties by ID.
 2. Append open inbox entries at least three local calendar days old, oldest first. Exclude decisions, references and all done records. Global review applies the same rules across projects and includes every unassigned open inbox entry immediately.
-3. Return at most five records with id, ref, kind, title and review_on. Limit titles to 160 Unicode characters, ending a shortened title with an ellipsis. Return project, as_of, items and omitted count. Global review adds a project field per record. Fetch body via show only when needed. Search returns an items array with id, ref, title, kind, status and source_url.
+3. Return at most five records with id, ref, kind, title, next, waiting_on, wait_over and review_on. Limit title, next and waiting_on to 160 Unicode characters, ending a shortened one with an ellipsis. Wait_over is true when the item that waiting_on names is done. Return project, as_of, items, omitted count and waiting count. Global review adds a project field per record. Fetch body via show only when needed.
 4. Reading never marks items seen or done. A due item stays eligible on every new session until completed. Agents should mention it once per session. Context never fetches Git or contacts an external service.

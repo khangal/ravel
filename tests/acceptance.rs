@@ -53,7 +53,7 @@ fn round_trip() {
     let id = first["id"].as_str().unwrap().to_owned();
     assert_eq!(
         first,
-        json!({"id": id, "ref": first["ref"], "project": "atlas", "created_new": true, "status": "open", "review_on": "2026-12-30"})
+        json!({"id": id, "ref": first["ref"], "project": "atlas", "created_new": true, "status": "open", "waiting_on": null, "review_on": "2026-12-30"})
     );
     assert_eq!(retry["id"], first["id"]);
     assert_eq!(retry["created_new"], false);
@@ -75,7 +75,7 @@ fn round_trip() {
     // Nothing from Atlas leaks into another project.
     assert_eq!(
         context(WEDNESDAY, &other),
-        json!({"project": "other", "as_of": "2026-12-30", "items": [], "omitted": 0})
+        json!({"project": "other", "as_of": "2026-12-30", "items": [], "omitted": 0, "waiting": 0})
     );
     home.ravel(&other, &["show", &id, "--json"], "")
         .fails(2, &id);

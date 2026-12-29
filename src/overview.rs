@@ -12,11 +12,13 @@ use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::record::{Item, Status};
 use crate::store::{self, Project};
-use crate::text::{item_line, printable, short_path};
+use crate::text::{item_line, short_path, unreadable_text};
+use crate::waiting::Waits;
 
 /// Every item in the store, plus the projects that could not be read.
 pub struct Survey {
     projects: Vec<(String, Vec<Item>)>,
+    waits: Waits,
     unreadable: Vec<String>,
 }
 
@@ -40,6 +42,7 @@ pub struct Review {
     as_of: Date,
     items: Vec<Entry>,
     omitted: usize,
+    waiting: usize,
     unreadable: Vec<String>,
 }
 
@@ -50,13 +53,16 @@ impl Survey {
         slugs.extend(config.bindings().map(|(slug, _)| slug.to_owned()));
         let mut survey = Self {
             projects: Vec::new(),
+            waits: Waits::default(),
             unreadable: Vec::new(),
         };
         for slug in slugs {
             let items = Project::open(data_dir, &slug).and_then(|project| match project {
                 Some(project) => {
                     warnings.extend(project.conflict_warnings()?);
-                    project.scan()?.complete(&slug)
+                    let items = project.scan()?.complete(&slug)?;
+                    survey.waits.read(&project, &items, warnings);
+                    Ok(items)
                 }
                 None => Err(Error::storage(format!(
                     "the store has no complete project named {slug}"
@@ -76,7 +82,7 @@ impl Survey {
     pub fn projects(&self, config: &Config, today: Date, tz: &TimeZone) -> Projects {
         let row = |(slug, items): &(String, Vec<Item>)| Row {
             project: slug.clone(),
-            due: due(items.iter().map(|item| (slug.as_str(), item)), today, tz).len(),
+            due: self.due(slug, items, today, tz).len(),
             open: items
                 .iter()
                 .filter(|item| item.status == Status::Open)
@@ -95,34 +101,77 @@ impl Survey {
     }
 
     pub fn review(&self, today: Date, tz: &TimeZone) -> Review {
-        let due = due(self.items(), today, tz);
-        let (items, omitted) = page(&due, Entry::in_project);
+        let due = due(self.items(), &self.waits, today, tz);
+        let (items, omitted) = page(&due, |project, item| {
+            Entry::in_project(project, item, &self.waits)
+        });
         Review {
             as_of: today,
             items,
             omitted,
+            waiting: self
+                .projects
+                .iter()
+                .map(|(_, items)| self.held(items))
+                .sum(),
             unreadable: self.unreadable.clone(),
         }
     }
 
     /// Everything due, grouped by project, for a person at a terminal.
     pub fn review_text(&self, today: Date, tz: &TimeZone) -> String {
-        let total = due(self.items(), today, tz).len();
+        let total = due(self.items(), &self.waits, today, tz).len();
         let mut out = match total {
             0 => format!("Nothing due on {today}\n"),
             _ => format!("{total} due on {today}\n"),
         };
         for (slug, items) in &self.projects {
-            let due = due(items.iter().map(|item| (slug.as_str(), item)), today, tz);
+            let due = self.due(slug, items, today, tz);
             if !due.is_empty() {
                 out.push_str(&format!("\n{slug}\n"));
             }
-            out.extend(due.iter().map(|(slug, item)| item_line(slug, item)));
+            out.extend(
+                due.iter()
+                    .map(|(slug, item)| item_line(slug, item, &self.waits)),
+            );
+        }
+        let waiting: Vec<_> = self
+            .projects
+            .iter()
+            .map(|(slug, items)| (slug, self.held(items)))
+            .filter(|(_, held)| *held > 0)
+            .map(|(slug, held)| format!("{slug} {held}"))
+            .collect();
+        if !waiting.is_empty() {
+            out += &format!("\nWaiting without a date: {}\n", waiting.join(", "));
         }
         out + &unreadable_text(&self.unreadable)
     }
 
-    fn items(&self) -> impl Iterator<Item = (&str, &Item)> {
+    fn due<'a>(
+        &self,
+        slug: &'a str,
+        items: &'a [Item],
+        today: Date,
+        tz: &TimeZone,
+    ) -> Vec<(&'a str, &'a Item)> {
+        due(
+            items.iter().map(|item| (slug, item)),
+            &self.waits,
+            today,
+            tz,
+        )
+    }
+
+    fn held(&self, items: &[Item]) -> usize {
+        items.iter().filter(|item| self.waits.holds(item)).count()
+    }
+
+    pub fn unreadable(&self) -> &[String] {
+        &self.unreadable
+    }
+
+    pub fn items(&self) -> impl Iterator<Item = (&str, &Item)> {
         self.projects
             .iter()
             .flat_map(|(slug, items)| items.iter().map(move |item| (slug.as_str(), item)))
@@ -158,12 +207,5 @@ impl Projects {
             ));
         }
         out + &unreadable_text(&self.unreadable)
-    }
-}
-
-fn unreadable_text(slugs: &[String]) -> String {
-    match slugs {
-        [] => String::new(),
-        _ => format!("\nCould not read: {}\n", printable(&slugs.join(", "))),
     }
 }

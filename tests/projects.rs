@@ -124,7 +124,7 @@ fn without_a_project_only_context_answers() {
     );
     assert_eq!(
         context.json(),
-        json!({"project": null, "as_of": "2026-12-30", "items": [], "omitted": 0})
+        json!({"project": null, "as_of": "2026-12-30", "items": [], "omitted": 0, "waiting": 0})
     );
     home.ravel(&dir, &["capture", "--json"], BLUE)
         .fails(2, "no project is bound");

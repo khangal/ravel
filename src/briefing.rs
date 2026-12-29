@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use crate::record::{Item, Kind, Status};
 use crate::reference;
+use crate::waiting::Waits;
 
 const MAX_ITEMS: usize = 5;
 const MAX_TITLE: usize = 160;
@@ -17,6 +18,8 @@ pub struct Briefing {
     pub as_of: Date,
     pub items: Vec<Entry>,
     pub omitted: usize,
+    /// Follow-ups that nothing brings up until someone says the wait is over.
+    pub waiting: usize,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -30,6 +33,10 @@ pub struct Entry {
     pub reference: String,
     pub kind: Kind,
     pub title: String,
+    pub next: Option<String>,
+    pub waiting_on: Option<String>,
+    /// The item that waiting_on names is done.
+    pub wait_over: bool,
     pub review_on: Option<Date>,
 }
 
@@ -41,18 +48,27 @@ impl Briefing {
             as_of,
             items: Vec::new(),
             omitted: 0,
+            waiting: 0,
         }
     }
 
     /// The briefing for one project.
-    pub fn select(project: &str, items: &[Item], today: Date, tz: &TimeZone) -> Self {
-        let due = due(items.iter().map(|item| (project, item)), today, tz);
-        let (items, omitted) = page(&due, Entry::new);
+    pub fn select(
+        project: &str,
+        items: &[Item],
+        waits: &Waits,
+        today: Date,
+        tz: &TimeZone,
+    ) -> Self {
+        let waiting = items.iter().filter(|item| waits.holds(item)).count();
+        let due = due(items.iter().map(|item| (project, item)), waits, today, tz);
+        let (items, omitted) = page(&due, |project, item| Entry::new(project, item, waits));
         Self {
             project: Some(project.to_owned()),
             as_of: today,
             items,
             omitted,
+            waiting,
         }
     }
 }
@@ -64,6 +80,7 @@ type Placed<'a> = (&'a str, &'a Item);
 /// times into local days.
 pub fn due<'a>(
     items: impl IntoIterator<Item = Placed<'a>>,
+    waits: &Waits,
     today: Date,
     tz: &TimeZone,
 ) -> Vec<Placed<'a>> {
@@ -73,8 +90,10 @@ pub fn due<'a>(
             continue;
         }
         match (item.content.kind, item.content.review_on) {
-            (Kind::FollowUp, Some(date)) if date <= today => dated.push((project, item)),
-            (Kind::FollowUp, None) => undated.push((project, item)),
+            (Kind::FollowUp, Some(date)) if date <= today || waits.over(item) => {
+                dated.push((project, item));
+            }
+            (Kind::FollowUp, None) if !waits.holds(item) => undated.push((project, item)),
             (Kind::Inbox, _) => {
                 let created = item.created.to_zoned_datetime(tz.clone()).date();
                 if today.duration_since(created).as_hours() >= INBOX_AGE_DAYS * 24 {
@@ -101,21 +120,25 @@ pub fn page(due: &[Placed<'_>], entry: impl Fn(&str, &Item) -> Entry) -> (Vec<En
 }
 
 impl Entry {
-    pub fn new(project: &str, item: &Item) -> Self {
+    pub fn new(project: &str, item: &Item, waits: &Waits) -> Self {
+        let content = &item.content;
         Self {
             project: None,
             id: item.id.clone(),
             reference: reference::short(project, &item.id),
-            kind: item.content.kind,
-            title: shorten(&item.content.title),
-            review_on: item.content.review_on,
+            kind: content.kind,
+            title: shorten(&content.title),
+            next: content.next.as_deref().map(shorten),
+            waiting_on: content.waiting_on.as_deref().map(shorten),
+            wait_over: waits.over(item),
+            review_on: content.review_on,
         }
     }
 
-    pub fn in_project(project: &str, item: &Item) -> Self {
+    pub fn in_project(project: &str, item: &Item, waits: &Waits) -> Self {
         Self {
             project: Some(project.to_owned()),
-            ..Self::new(project, item)
+            ..Self::new(project, item, waits)
         }
     }
 }

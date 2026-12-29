@@ -2,7 +2,7 @@
 
 Remember the work you defer during a coding session. Bring it back when you return to the project, even if you switch agents or machines.
 
-**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. The cross-project views, projects and review, are built. So is sharing items between machines through a folder such as Dropbox. Search and the unassigned inbox are not.
+**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. The cross-project views, projects and review, are built. So are search and sharing items between machines through a folder such as Dropbox. The unassigned inbox is not.
 
 ## The first workflow
 
@@ -50,9 +50,17 @@ To look around yourself:
 ```sh
 ravel list            # every open item in this project, due or not
 ravel list --done     # what was closed, when and how it ended
+ravel search queue    # items with these words, closed ones included
 ravel projects        # every project with its due and open items
 ravel review --all    # everything due, grouped by project
 ```
+
+### Work that waits
+
+Often you don't know the day, only what has to happen first. Say “after the 2.4 deploy, check the retries” and the agent saves that condition instead of guessing a date. The item stays out of your way under Waiting in `ravel list`.
+
+- If it waits for another item, such as ATLAS-K7Q2, it comes back by itself when that one is done.
+- For a deploy or a person, tell your agent when it has happened. You can also give a day to check again.
 
 ## Use it on two machines
 
@@ -69,7 +77,7 @@ cd ~/dev/atlas
 ravel init atlas
 ```
 
-- In Finder, choose “Make Available Offline” for the folder, so items can be read without a connection.
+- In Finder, choose “Make Available Offline” for the folder on each machine. Otherwise Ravel has to download items before it can read them, and says so while you wait.
 - If the folder goes missing, for example because Dropbox is signed out, Ravel stops with an error. It never starts an empty list.
 - If you change the same item on both machines before they sync, Dropbox keeps two files. Ravel uses the first, warns you, and `ravel resolve ATLAS-K7Q2` shows both so you can keep one.
 

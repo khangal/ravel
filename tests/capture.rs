@@ -221,16 +221,20 @@ fn a_held_lock_fails_instead_of_writing() {
 }
 
 #[test]
-fn the_example_given_to_agents_is_accepted() {
+fn the_examples_given_to_agents_are_accepted() {
     let home = TestHome::new();
     let atlas = home.project("atlas");
     let instructions = include_str!("../integrations/agent-instructions.md");
-    let (_, rest) = instructions
-        .split_once("ravel capture --json <<'JSON'\n")
-        .unwrap();
-    let (example, _) = rest.split_once("\nJSON\n").unwrap();
-    assert_eq!(
-        home.ravel(&atlas, &["capture", "--json"], example).json()["created_new"],
-        true
-    );
+    let examples: Vec<_> = instructions
+        .split("ravel capture --json <<'JSON'\n")
+        .skip(1)
+        .map(|rest| rest.split_once("\nJSON\n").unwrap().0)
+        .collect();
+    assert_eq!(examples.len(), 2);
+    for example in examples {
+        assert_eq!(
+            home.ravel(&atlas, &["capture", "--json"], example).json()["created_new"],
+            true
+        );
+    }
 }

@@ -15,8 +15,10 @@ mod overview;
 mod record;
 mod reference;
 mod rewrite;
+mod search;
 mod store;
 mod text;
+mod waiting;
 
 use std::ffi::OsString;
 use std::fs;
@@ -36,8 +38,10 @@ use listing::{Closed, Listing};
 use overview::Survey;
 use record::{Capture, Item, Status};
 use reference::Reference;
+use search::{Found, Query};
 use store::Project;
 use text::short_path;
+use waiting::Waits;
 
 pub use env::Env;
 pub use error::{Error, Result};
@@ -48,7 +52,11 @@ const CAPTURE_HELP: &str = r#"Fields (only title is required):
   title       One line
   kind        follow_up, inbox, reference or decision (default: inbox)
   body        Markdown: the reason, conditions and context
-  review_on   YYYY-MM-DD, the first day to bring it up (follow_up only)
+  next        One line: the very next step, if the title does not say it
+  waiting_on  One line: what has to happen first (follow_up only). A ref such
+              as ATLAS-K7Q2 brings this item back when that one is done
+  review_on   YYYY-MM-DD, the first day to bring it up (follow_up only).
+              With waiting_on, the day to check again
   key         Makes a retry of the same request safe
   source_url  A related http or https link
 
@@ -68,6 +76,9 @@ const EDIT_HELP: &str = r#"Give only the fields to change. Use null to clear one
   kind        follow_up, inbox, reference or decision
   body        Replaces the whole text
   append      Adds a paragraph to the end of the text
+  next        One line: the very next step
+  waiting_on  One line: what has to happen first, or another item's ref
+              (follow_up only)
   review_on   YYYY-MM-DD, the first day to bring it up (follow_up only)
   source_url  A related http or https link
   outcome     How it ended (closed items only)
@@ -76,6 +87,10 @@ Example:
   ravel edit ATLAS-K7Q2 --json <<'JSON'
   {"review_on": "2027-01-04"}
   JSON"#;
+
+const SEARCH_HELP: &str = "\
+An item matches when it holds every word, in any order and any case. Closed
+items are included. A file name or part of a link works too.";
 
 const STORE_HELP: &str = "\
 Use a folder that Dropbox or a similar service syncs to share items between
@@ -146,6 +161,22 @@ enum Command {
         /// List closed items instead, newest first
         #[arg(long)]
         done: bool,
+        /// Print one JSON object instead of text
+        #[arg(long)]
+        json: bool,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
+    },
+    /// Find items by words in their title, text, link or outcome
+    #[command(after_help = SEARCH_HELP)]
+    Search {
+        /// One or more words, such as retry queue
+        #[arg(value_name = "WORDS", required = true)]
+        words: Vec<String>,
+        /// Search every project, not only this one
+        #[arg(long, conflicts_with = "project")]
+        all: bool,
         /// Print one JSON object instead of text
         #[arg(long)]
         json: bool,
@@ -286,6 +317,12 @@ fn execute(
             json,
             project,
         } => return list(env, done, Scope { json, project }, warnings),
+        Command::Search {
+            words,
+            all,
+            json,
+            project,
+        } => return search(env, &words, all, Scope { json, project }, warnings),
         Command::Projects { json } => return projects(env, json, warnings),
         Command::Review { all: _, json } => return review(env, json, warnings),
         Command::Resolve {
@@ -426,9 +463,12 @@ fn overlap(a: &Path, b: &Path) -> bool {
 }
 
 fn capture(env: &Env, project: &Project, stdin: &mut dyn Read) -> Result<Value> {
-    let content = Capture::from_json(&read_input(stdin)?).map_err(Error::Invalid)?;
+    let mut content = Capture::from_json(&read_input(stdin)?).map_err(Error::Invalid)?;
 
     let _lock = files::lock(&env.config_dir)?;
+    if let Some(text) = &mut content.waiting_on {
+        *text = waiting::settle(project, None, text)?;
+    }
     if let Some(key) = &content.key {
         let mut items = project.scan()?.complete(&project.slug)?;
         items.retain(|item| item.content.key.as_ref() == Some(key));
@@ -474,6 +514,7 @@ fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
         "project": project.slug,
         "created_new": created_new,
         "status": item.status,
+        "waiting_on": item.content.waiting_on,
         "review_on": item.content.review_on,
     })
 }
@@ -483,18 +524,21 @@ fn context(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Value>
     let briefing = match select_project(env, scope, warnings)? {
         Some(project) => {
             warnings.extend(project.conflict_warnings()?);
-            brief(env, &project)?
+            brief(env, &project, warnings)?
         }
         None => Briefing::empty(env.now.date()),
     };
     Ok(json!(briefing))
 }
 
-fn brief(env: &Env, project: &Project) -> Result<Briefing> {
+fn brief(env: &Env, project: &Project, warnings: &mut Vec<String>) -> Result<Briefing> {
     let items = project.scan()?.complete(&project.slug)?;
+    let mut waits = Waits::default();
+    waits.read(project, &items, warnings);
     Ok(Briefing::select(
         &project.slug,
         &items,
+        &waits,
         env.now.date(),
         env.now.time_zone(),
     ))
@@ -509,7 +553,7 @@ fn session_start(env: &Env, stdin: &mut dyn Read, warnings: &mut Vec<String>) ->
     let dir = fs::canonicalize(&dir).map_err(|e| Error::io("open", &dir, &e))?;
 
     let due = match project_at(env, &dir, warnings) {
-        Ok(Some(project)) => brief(env, &project).and_then(|briefing| {
+        Ok(Some(project)) => brief(env, &project, warnings).and_then(|briefing| {
             let conflict = !project.conflicts()?.is_empty();
             Ok((briefing.items.len() + briefing.omitted, conflict))
         }),
@@ -527,13 +571,17 @@ fn session_start(env: &Env, stdin: &mut dyn Read, warnings: &mut Vec<String>) ->
 }
 
 fn edit(env: &Env, project: &Project, id: &str, stdin: &mut dyn Read) -> Result<Value> {
-    let edit = Edit::from_json(&read_input(stdin)?).map_err(Error::Invalid)?;
+    let mut edit = Edit::from_json(&read_input(stdin)?).map_err(Error::Invalid)?;
     let _lock = files::lock(&env.config_dir)?;
+    if let Some(Some(text)) = &mut edit.waiting_on {
+        *text = waiting::settle(project, Some(id), text)?;
+    }
     let (before, after) = project.update(id, |item| edit.apply(item))?;
     Ok(json!({
         "id": id,
         "ref": reference::short(&project.slug, id),
         "status": after.status,
+        "waiting_on": after.content.waiting_on,
         "review_on": after.content.review_on,
         "changed": change::changed(&before, &after),
     }))
@@ -598,11 +646,39 @@ fn list(env: &Env, done: bool, scope: Scope, warnings: &mut Vec<String>) -> Resu
             closed.text()
         });
     }
-    let listing = Listing::new(&project.slug, &items, today, tz);
+    let mut waits = Waits::default();
+    waits.read(&project, &items, warnings);
+    let listing = Listing::new(&project.slug, &items, &waits, today, tz);
     Ok(if json {
         json!(listing.output()).to_string()
     } else {
         listing.text()
+    })
+}
+
+fn search(
+    env: &Env,
+    words: &[String],
+    all: bool,
+    scope: Scope,
+    warnings: &mut Vec<String>,
+) -> Result<String> {
+    let json = scope.json;
+    let query = Query::new(words).map_err(Error::Invalid)?;
+    let found = if all {
+        let (_, survey) = survey(env, warnings)?;
+        Found::new(None, survey.items(), survey.unreadable().to_vec(), &query)
+    } else {
+        let project = required(env, scope, warnings)?;
+        warnings.extend(project.conflict_warnings()?);
+        let items = project.scan()?.complete(&project.slug)?;
+        let slug = project.slug.as_str();
+        let items = items.iter().map(|item| (slug, item));
+        Found::new(Some(slug), items, Vec::new(), &query)
+    };
+    Ok(match json {
+        true => json!(found).to_string(),
+        false => found.text(),
     })
 }
 
@@ -701,6 +777,8 @@ fn full(project: &Project, item: &Item) -> Value {
         "created": item.created,
         "completed": item.completed,
         "outcome": item.outcome,
+        "next": content.next,
+        "waiting_on": content.waiting_on,
         "review_on": content.review_on,
         "key": content.key,
         "source_url": content.source_url,

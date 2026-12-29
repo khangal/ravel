@@ -7,8 +7,12 @@
       "ref": "ATLAS-H6NW",
       "kind": "follow_up",
       "title": "Review blue deployment before removal",
+      "next": null,
+      "waiting_on": null,
+      "wait_over": false,
       "review_on": "2026-12-30"
     }
   ],
-  "omitted": 0
+  "omitted": 0,
+  "waiting": 0
 }

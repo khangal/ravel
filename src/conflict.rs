@@ -15,13 +15,15 @@ pub struct Conflict<'a> {
 }
 
 /// What a person can compare, in display order.
-fn fields(item: &Item) -> [(&'static str, Option<String>); 9] {
+fn fields(item: &Item) -> [(&'static str, Option<String>); 11] {
     let content = &item.content;
     let json_name = |value: Value| value.as_str().map(str::to_owned);
     [
         ("title", Some(content.title.clone())),
         ("kind", json_name(json!(content.kind))),
         ("status", json_name(json!(item.status))),
+        ("next", content.next.clone()),
+        ("waiting_on", content.waiting_on.clone()),
         ("review_on", content.review_on.map(|date| date.to_string())),
         ("source_url", content.source_url.clone()),
         ("key", content.key.clone()),

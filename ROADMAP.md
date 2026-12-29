@@ -20,8 +20,10 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 - [x] Add list for one project, projects and explicit review --all across every project in the store.
 - [x] Give every item a short ref such as ATLAS-K7Q2 that show and done accept from any directory.
 - [x] Edit and reopen an item without changing its ref. Record when and how an item was closed, and list closed items.
-- [ ] Add unbound inbox capture, project bind and search. Include the unassigned inbox in review. Implement a second binding for an existing project on a different machine.
-- [ ] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
+- [x] Add search for one project and, with --all, every project.
+- [x] Let an item name its next step and what it waits for. Bring it back when the item it waits for is done.
+- [ ] Add unbound inbox capture and project bind. Include the unassigned inbox in review and search. Implement a second binding for an existing project on a different machine.
+- [x] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
 - [x] Test five-item cap, omitted count and local date boundaries in Asia/Ulaanbaatar. Keep cross-project review opt-in.
 
 ## 4 · Share items between machines
@@ -30,6 +32,7 @@ A folder that Dropbox or a similar service syncs replaces the planned Git sync, 
 
 - [x] Add store to copy the items to a chosen folder and use it. Test a second machine joining with its own items, a missing folder, unsuitable folders, differing items and a copy that stopped halfway.
 - [x] Keep a project readable when a service leaves a second version of an item. Add resolve to compare versions and keep one without losing the other's text.
+- [x] Say when items have to be downloaded first, because that wait looks like a hang.
 - [ ] Smoke-test with dummy data on two Macs through Dropbox itself before relying on it for work.
 
 ## Later

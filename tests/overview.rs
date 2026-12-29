@@ -153,7 +153,8 @@ fn review_merges_due_items_from_every_project() {
         review["items"][0],
         json!({
             "project": "iris", "id": "019b1234-aaaa-7000-8000-000000000005", "ref": "IRIS-0005", "kind": "follow_up",
-            "title": "renew certificate", "review_on": "2026-12-20",
+            "title": "renew certificate", "next": null, "waiting_on": null, "wait_over": false,
+            "review_on": "2026-12-20",
         })
     );
 
@@ -211,7 +212,7 @@ fn nothing_to_show_is_said_plainly() {
     assert!(run(&["projects"]).stdout.starts_with("No projects yet"));
     assert_eq!(
         run(&["review", "--all", "--json"]).json(),
-        json!({"as_of": "2026-12-30", "items": [], "omitted": 0, "unreadable": []})
+        json!({"as_of": "2026-12-30", "items": [], "omitted": 0, "waiting": 0, "unreadable": []})
     );
     assert_eq!(
         run(&["review", "--all"]).stdout,
@@ -328,7 +329,8 @@ fn list_shows_every_open_item_in_one_project() {
         list["items"][1],
         json!({
             "id": "019b1234-aaaa-7000-8000-000000000007", "ref": "ATLAS-0007", "kind": "follow_up",
-            "title": "sooner", "review_on": "2027-01-02", "due": false,
+            "title": "sooner", "next": null, "waiting_on": null, "wait_over": false,
+            "review_on": "2027-01-02", "due": false,
         })
     );
 

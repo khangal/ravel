@@ -3,7 +3,7 @@
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -110,6 +110,28 @@ fn write_temp<'a>(path: &'a Path, bytes: &[u8]) -> Result<(&'a Path, NamedTempFi
     };
     let temp = write().map_err(|e| Error::io("write", path, &e))?;
     Ok((dir, temp))
+}
+
+/// How many files a sync service has listed but not downloaded. Reading one
+/// waits for the download. Asking does not.
+pub fn online_only(paths: &[PathBuf]) -> usize {
+    paths
+        .iter()
+        .filter(|path| fs::symlink_metadata(path).is_ok_and(|file| is_online_only(&file)))
+        .count()
+}
+
+#[cfg(target_os = "macos")]
+fn is_online_only(file: &fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    /// From sys/stat.h. Dropbox, iCloud and OneDrive all use it.
+    const SF_DATALESS: u32 = 0x4000_0000;
+    file.st_flags() & SF_DATALESS != 0
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_online_only(_: &fs::Metadata) -> bool {
+    false
 }
 
 fn sync_dir(dir: &Path) -> Result<()> {

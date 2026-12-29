@@ -46,6 +46,7 @@ pub fn list(data_dir: &Path) -> Result<Vec<String>> {
 pub struct Project {
     pub slug: String,
     dir: PathBuf,
+    data_dir: PathBuf,
 }
 
 /// Every readable item in a project, plus a line for each malformed file.
@@ -102,7 +103,13 @@ impl Project {
         Ok(Some(Self {
             slug: slug.to_owned(),
             dir,
+            data_dir: data_dir.to_owned(),
         }))
+    }
+
+    /// Another project in the same store. None means the store does not have it.
+    pub fn sibling(&self, slug: &str) -> Result<Option<Self>> {
+        Self::open(&self.data_dir, slug)
     }
 
     /// Create a project that `open` did not find.
@@ -126,6 +133,7 @@ impl Project {
             return Ok(scan);
         };
         let failed = |e: io::Error| Error::io("read", &dir, &e);
+        let mut paths = Vec::new();
         for entry in fs::read_dir(&dir).map_err(failed)? {
             let path = entry.map_err(failed)?.path();
             let hidden = path
@@ -140,6 +148,13 @@ impl Project {
             {
                 continue;
             }
+            paths.push(path);
+        }
+        // Said right away, because the wait would look like a hang.
+        if let Some(notice) = download_notice(&self.slug, files::online_only(&paths)) {
+            eprintln!("ravel: {notice}");
+        }
+        for path in paths {
             match read_item(&path) {
                 Ok(Some((_, item))) => scan.items.push(item),
                 Ok(None) => {} // removed since the listing
@@ -312,6 +327,18 @@ impl Project {
     }
 }
 
+fn download_notice(slug: &str, files: usize) -> Option<String> {
+    let items = match files {
+        0 => return None,
+        1 => "1 item".to_owned(),
+        n => format!("{n} items"),
+    };
+    Some(format!(
+        "downloading {items} of {slug}, which your sync service keeps online only. \
+         Make the folder available offline to avoid this wait"
+    ))
+}
+
 pub fn file_name(id: &str) -> String {
     format!("{id}.md")
 }
@@ -365,5 +392,26 @@ fn file_type(path: &Path) -> Result<Option<fs::FileType>> {
         Ok(metadata) => Ok(Some(metadata.file_type())),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(Error::io("read", path, &e)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_download_is_announced_only_when_there_is_one() {
+        assert_eq!(download_notice("atlas", 0), None);
+        let notice = |files| download_notice("atlas", files).unwrap();
+        assert!(notice(1).starts_with("downloading 1 item of atlas,"));
+        assert!(notice(36).starts_with("downloading 36 items of atlas,"));
+    }
+
+    #[test]
+    fn ordinary_and_missing_files_need_no_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("item.md");
+        fs::write(&file, "text").unwrap();
+        assert_eq!(files::online_only(&[file, dir.path().join("missing")]), 0);
     }
 }
