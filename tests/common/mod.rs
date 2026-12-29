@@ -129,7 +129,19 @@ impl TestHome {
 
     /// Run the real binary in its own process.
     pub fn ravel(&self, cwd: &Path, args: &[&str], stdin: &str) -> Output {
-        let mut child = self.command(cwd, args).spawn().unwrap();
+        self.ravel_with(cwd, args, stdin, &[])
+    }
+
+    /// The same with extra environment variables, as an agent would set them.
+    pub fn ravel_with(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        stdin: &str,
+        vars: &[(&str, &str)],
+    ) -> Output {
+        let mut command = self.command(cwd, args);
+        let mut child = command.envs(vars.iter().copied()).spawn().unwrap();
         // A command that rejects its arguments exits without reading stdin.
         let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
         let out = child.wait_with_output().unwrap();
@@ -160,6 +172,7 @@ impl TestHome {
             codex_dir: self.home().join(".codex"),
             program: env!("CARGO_BIN_EXE_ravel").into(),
             interactive: answer.is_some(),
+            session: None,
             cwd: cwd.to_path_buf(),
             now: now.parse().unwrap(),
         };

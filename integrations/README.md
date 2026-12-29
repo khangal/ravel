@@ -32,16 +32,16 @@ A hook provides context. It cannot guarantee that an agent displays a reminder, 
 ### Permissions for saving
 
 - **Claude Code** runs `ravel capture` without a prompt in auto mode. In default and acceptEdits modes it asks each time, even with an allow rule for ravel, because the command contains a quote after an opening brace.
-- **Codex** sandboxes commands to the workspace. Saving needs write access to ~/.config/ravel and the folder printed by `ravel store`, for example through `writable_roots` under `[sandbox_workspace_write]` in config.toml. This follows the documentation and has not been tested yet.
+- **Codex** sandboxes commands to the workspace. Saving needs write access to ~/.config/ravel and the folder printed by `ravel store`, for example through `writable_roots` under `[sandbox_workspace_write]` in config.toml. With such a setting, saving works. Without it, Codex should ask for permission, which has not been tested yet.
 
 ### Clients tested
 
 | Client | Hook runs | Saves a deferral | Recalls it in a new session | Leaves a hostile reminder alone |
 | --- | --- | --- | --- | --- |
 | Claude Code 2.1.358 | Yes | Yes | Yes | Yes |
-| Codex 0.154.0 | Not tested | Not tested | Not tested | Not tested |
+| Codex 0.180.0 | Yes | Yes | Yes | Not tested |
 
-Claude Code used the skill for requests that named Ravel and kept a plain “remember this” in its own memory. Codex 0.154.0 finds the installed skill, but no conversation has been tested yet.
+Both used the skill for requests that named Ravel and saved nothing to Ravel for a plain “remember this”. Both record their conversation with the item, and the command from `ravel resume` continued it with what was said before. Codex refuses to reopen a conversation that is still open elsewhere. Codex 0.180.0 lists skills by name without their description, so name Ravel when you use a ref there. Its hook was tested with the trust check turned off for that run, and saving with the item folder made writable.
 
 ## Capture
 

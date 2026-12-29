@@ -57,7 +57,12 @@ fn parsed(home: &TestHome, path: &str) -> Value {
 fn group(command: &str) -> Value {
     json!({
         "matcher": "startup|resume|clear",
-        "hooks": [{"type": "command", "command": command, "timeout": 3}],
+        "hooks": [{
+            "type": "command",
+            "command": command,
+            "timeout": 3,
+            "statusMessage": "Checking Ravel for due items",
+        }],
     })
 }
 
@@ -165,8 +170,14 @@ fn other_settings_stay_as_they_are() {
 #[test]
 fn a_reminder_added_by_hand_is_not_doubled() {
     let home = both();
-    let old = json!({"hooks": {"SessionStart": [group("/old/place/ravel hook session-start")]}});
-    fs::write(home.home().join(CLAUDE), old.to_string()).unwrap();
+    let settings = |group: Value| json!({"hooks": {"SessionStart": [group]}}).to_string();
+    let mut old = group("/old/place/ravel hook session-start");
+    let hook = old["hooks"][0].as_object_mut().unwrap();
+    hook.remove("statusMessage");
+    fs::write(home.home().join(CLAUDE), settings(old.clone())).unwrap();
+    // Version 0.7.0 gave it no name, and Codex lists it as unnamed.
+    old["hooks"][0]["command"] = json!(own_command());
+    fs::write(home.home().join(CODEX), settings(old)).unwrap();
     let out = setup(&home, &["--yes"]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert_eq!(
@@ -174,6 +185,13 @@ fn a_reminder_added_by_hand_is_not_doubled() {
         json!({"hooks": {"SessionStart": [group(&own_command())]}}),
         "it now points at this binary"
     );
+    assert_eq!(parsed(&home, CODEX), parsed(&home, CLAUDE));
+
+    let mut named = group(&own_command());
+    named["hooks"][0]["statusMessage"] = json!("my own words");
+    fs::write(home.home().join(CLAUDE), settings(named.clone())).unwrap();
+    assert_eq!(setup(&home, &["--yes"]).code, 0);
+    assert_eq!(parsed(&home, CLAUDE)["hooks"]["SessionStart"][0], named);
 }
 
 #[test]

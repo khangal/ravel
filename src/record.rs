@@ -60,6 +60,9 @@ pub struct Item {
     pub completed: Option<Timestamp>,
     /// How it ended, in the words of whoever closed it.
     pub outcome: Option<String>,
+    /// The agent and the conversation it was saved from. Not part of the
+    /// request, so a retry from another conversation is still a retry.
+    pub session: Option<String>,
     pub content: Capture,
 }
 
@@ -139,6 +142,7 @@ struct FrontMatter {
     created: String,
     completed: Option<String>,
     outcome: Option<String>,
+    session: Option<String>,
     next: Option<String>,
     waiting_on: Option<String>,
     review_on: Option<String>,
@@ -210,6 +214,7 @@ impl Item {
                 .map(|time| parse_time("completed", &time))
                 .transpose()?,
             outcome: front.outcome,
+            session: given(front.session),
             content: Capture {
                 kind: front.kind,
                 title: title.to_owned(),
@@ -231,6 +236,7 @@ impl Item {
             waiting_on,
             review_on,
             source_url,
+            session,
             completed,
             outcome,
         ] = front_fields(self);
@@ -245,6 +251,7 @@ impl Item {
             review_on,
             ("key", self.content.key.as_deref().map(quote)),
             source_url,
+            session,
             completed,
             outcome,
         ];
@@ -272,7 +279,7 @@ impl Item {
 }
 
 /// The front matter fields that can change, as they are written in a file.
-pub fn front_fields(item: &Item) -> [(&'static str, Option<String>); 8] {
+pub fn front_fields(item: &Item) -> [(&'static str, Option<String>); 9] {
     let content = &item.content;
     let status = match item.status {
         Status::Open => "open",
@@ -289,6 +296,7 @@ pub fn front_fields(item: &Item) -> [(&'static str, Option<String>); 8] {
             content.review_on.map(|d| quote(&d.to_string())),
         ),
         ("source_url", quoted(&content.source_url)),
+        ("session", quoted(&item.session)),
         ("completed", item.completed.map(|t| quote(&t.to_string()))),
         ("outcome", quoted(&item.outcome)),
     ]

@@ -5,32 +5,13 @@ use serde_json::{Value, json};
 use crate::record::Item;
 use crate::reference;
 use crate::store::Version;
-use crate::text::{block, printable};
+use crate::text::{block, fields, printable};
 
 /// The versions of one item. The first is the one all commands use.
 pub struct Conflict<'a> {
     pub project: &'a str,
     pub id: &'a str,
     pub versions: &'a [Version],
-}
-
-/// What a person can compare, in display order.
-fn fields(item: &Item) -> [(&'static str, Option<String>); 11] {
-    let content = &item.content;
-    let json_name = |value: Value| value.as_str().map(str::to_owned);
-    [
-        ("title", Some(content.title.clone())),
-        ("kind", json_name(json!(content.kind))),
-        ("status", json_name(json!(item.status))),
-        ("next", content.next.clone()),
-        ("waiting_on", content.waiting_on.clone()),
-        ("review_on", content.review_on.map(|date| date.to_string())),
-        ("source_url", content.source_url.clone()),
-        ("key", content.key.clone()),
-        ("completed", item.completed.map(|time| time.to_string())),
-        ("outcome", item.outcome.clone()),
-        ("body", Some(content.plain_body()).filter(|b| !b.is_empty())),
-    ]
 }
 
 impl Conflict<'_> {

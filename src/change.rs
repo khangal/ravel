@@ -8,6 +8,7 @@ use crate::record::{
     Item, Kind, Status, check_line, check_selection, check_text, check_url, normalize_body,
     parse_date,
 };
+use crate::session::Session;
 
 /// Fields to change. The outer None means "leave it", the inner None "clear it".
 #[derive(Deserialize)]
@@ -28,6 +29,8 @@ struct EditInput {
     review_on: Option<Option<String>>,
     #[serde(default, deserialize_with = "given")]
     source_url: Option<Option<String>>,
+    #[serde(default, deserialize_with = "given")]
+    session: Option<Option<String>>,
     #[serde(default, deserialize_with = "given")]
     outcome: Option<Option<String>>,
 }
@@ -51,6 +54,7 @@ pub struct Edit {
     pub waiting_on: Option<Option<String>>,
     review_on: Option<Option<Date>>,
     source_url: Option<Option<String>>,
+    session: Option<Option<String>>,
     outcome: Option<Option<String>>,
 }
 
@@ -94,6 +98,17 @@ impl Edit {
                 None => None,
             },
             source_url: input.source_url,
+            session: match input.session {
+                Some(Some(text)) => Some(Some(
+                    Session::parse(&text)
+                        .ok_or(
+                            "session must be claude or codex and the ID of a conversation, \
+                             such as claude 3f2b8c1d-6a4e-4d7f-9b05-1c8e7a92d460",
+                        )?
+                        .to_string(),
+                )),
+                cleared_or_absent => cleared_or_absent,
+            },
             outcome: match input.outcome {
                 Some(Some(text)) => Some(Some(check_text("outcome", &text)?)),
                 Some(None) => Some(None),
@@ -109,7 +124,7 @@ impl Edit {
         if edit.is_empty() {
             return Err(
                 "nothing to change: give title, kind, body, append, next, waiting_on, \
-                 review_on, source_url or outcome"
+                 review_on, source_url, session or outcome"
                     .into(),
             );
         }
@@ -125,6 +140,7 @@ impl Edit {
             && self.waiting_on.is_none()
             && self.review_on.is_none()
             && self.source_url.is_none()
+            && self.session.is_none()
             && self.outcome.is_none()
     }
 
@@ -174,6 +190,9 @@ impl Edit {
                 content.review_on,
                 content.waiting_on.as_deref(),
             )?;
+        }
+        if let Some(session) = &self.session {
+            item.session.clone_from(session);
         }
         if let Some(outcome) = &self.outcome {
             item.outcome.clone_from(outcome);
@@ -240,6 +259,7 @@ pub fn changed(before: &Item, after: &Item) -> Vec<&'static str> {
         ("waiting_on", old.waiting_on != new.waiting_on),
         ("review_on", old.review_on != new.review_on),
         ("source_url", old.source_url != new.source_url),
+        ("session", before.session != after.session),
         ("outcome", before.outcome != after.outcome),
     ]
     .into_iter()

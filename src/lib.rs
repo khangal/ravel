@@ -16,6 +16,7 @@ mod record;
 mod reference;
 mod rewrite;
 mod search;
+mod session;
 mod setup;
 mod store;
 mod text;
@@ -24,6 +25,7 @@ mod waiting;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{Read, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
@@ -40,8 +42,9 @@ use overview::Survey;
 use record::{Capture, Item, Status};
 use reference::Reference;
 use search::{Found, Query};
+use session::Session;
 use store::Project;
-use text::short_path;
+use text::{full_text, short_path};
 use waiting::Waits;
 
 pub use env::Env;
@@ -82,6 +85,8 @@ const EDIT_HELP: &str = r#"Give only the fields to change. Use null to clear one
               (follow_up only)
   review_on   YYYY-MM-DD, the first day to bring it up (follow_up only)
   source_url  A related http or https link
+  session     The conversation to reopen: claude or codex, then its ID.
+              New items get it by themselves
   outcome     How it ended (closed items only)
 
 Example:
@@ -131,8 +136,21 @@ enum Command {
         /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
         #[arg(value_name = "REF")]
         reference: String,
-        #[command(flatten)]
-        scope: Scope,
+        /// Print one JSON object instead of text
+        #[arg(long)]
+        json: bool,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
+    },
+    /// Reopen the conversation an item was saved from, in its own folder
+    Resume {
+        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+        #[arg(value_name = "REF")]
+        reference: String,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
     },
     /// Change one item from a JSON object on stdin
     #[command(after_help = EDIT_HELP)]
@@ -316,9 +334,25 @@ fn execute(
         Command::Init { slug } => return init(env, &slug, warnings),
         Command::Capture { scope } => capture(env, &required(env, scope, warnings)?, stdin)?,
         Command::Context { scope } => context(env, scope, warnings)?,
-        Command::Show { reference, scope } => {
+        Command::Show {
+            reference,
+            json,
+            project,
+        } => {
+            let (project, id) = locate(env, &reference, Scope { json, project }, warnings)?;
+            let item = project.get(&id)?;
+            if !json {
+                return Ok(show_text(&project, &item));
+            }
+            full(&project, &item)
+        }
+        Command::Resume { reference, project } => {
+            let scope = Scope {
+                json: false,
+                project,
+            };
             let (project, id) = locate(env, &reference, scope, warnings)?;
-            show(&project, &id)?
+            return resume(env, &project, &project.get(&id)?, stdout);
         }
         Command::Edit { reference, scope } => {
             let (project, id) = locate(env, &reference, scope, warnings)?;
@@ -525,6 +559,7 @@ fn capture(env: &Env, project: &Project, stdin: &mut dyn Read) -> Result<Value> 
         created: whole_seconds(now)?,
         completed: None,
         outcome: None,
+        session: env.session.clone(),
         content,
     };
     project.add(&item)?;
@@ -552,6 +587,7 @@ fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
         "status": item.status,
         "waiting_on": item.content.waiting_on,
         "review_on": item.content.review_on,
+        "session": item.session,
     })
 }
 
@@ -796,8 +832,63 @@ fn resolve_versions(
     })
 }
 
-fn show(project: &Project, id: &str) -> Result<Value> {
-    Ok(full(project, &project.get(id)?))
+fn show_text(project: &Project, item: &Item) -> String {
+    let mut out = full_text(&project.slug, item);
+    if item.session.is_some() {
+        let name = reference::short(&project.slug, &item.id);
+        out += &format!("\nTo reopen the conversation it came from, run: ravel resume {name}\n");
+    }
+    out
+}
+
+/// Hand the terminal to the agent, or show the item if that is not possible.
+fn resume(env: &Env, project: &Project, item: &Item, stdout: &mut dyn Write) -> Result<String> {
+    let name = reference::short(&project.slug, &item.id);
+    let instead = |reason: String| Ok(format!("{reason}\n\n{}", full_text(&project.slug, item)));
+    let Some(text) = &item.session else {
+        return instead(format!(
+            "{name} does not say which conversation it came from. This is what it holds:"
+        ));
+    };
+    let Some(session) = Session::parse(text) else {
+        return instead(format!(
+            "{name} came from a conversation that this version of ravel cannot reopen. \
+             This is what it holds:"
+        ));
+    };
+    let agent = session.agent();
+    let Some(folder) = session.folder(env) else {
+        return instead(format!(
+            "The {agent} conversation is not on this computer. It took place on another \
+             one, or it was deleted. This is what {name} holds:"
+        ));
+    };
+    let shown = short_path(&folder, &env.home);
+    if !folder.is_dir() {
+        return instead(format!(
+            "The {agent} conversation took place in {shown}, which no longer exists, so it \
+             cannot be reopened. This is what {name} holds:"
+        ));
+    }
+    let line = session.command_line(&folder);
+    if !env.interactive {
+        return Ok(format!(
+            "To reopen the {agent} conversation, run this in a terminal:\n\n  {line}\n"
+        ));
+    }
+    writeln!(stdout, "Reopening the {agent} conversation in {shown}")
+        .and_then(|()| stdout.flush())
+        .map_err(|e| Error::storage(format!("cannot write output: {e}")))?;
+    let command = session.command();
+    // Replaces this process, so the agent alone owns the terminal.
+    let e = std::process::Command::new(command[0])
+        .args(&command[1..])
+        .current_dir(folder)
+        .exec();
+    Err(Error::storage(format!(
+        "cannot start {}: {e}. To try it yourself, run: {line}",
+        command[0]
+    )))
 }
 
 /// Every field of one item.
@@ -818,6 +909,7 @@ fn full(project: &Project, item: &Item) -> Value {
         "review_on": content.review_on,
         "key": content.key,
         "source_url": content.source_url,
+        "session": item.session,
         "body": content.body,
     })
 }

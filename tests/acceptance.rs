@@ -53,7 +53,7 @@ fn round_trip() {
     let id = first["id"].as_str().unwrap().to_owned();
     assert_eq!(
         first,
-        json!({"id": id, "ref": first["ref"], "project": "atlas", "created_new": true, "status": "open", "waiting_on": null, "review_on": "2026-12-30"})
+        json!({"id": id, "ref": first["ref"], "project": "atlas", "created_new": true, "status": "open", "waiting_on": null, "review_on": "2026-12-30", "session": null})
     );
     assert_eq!(retry["id"], first["id"]);
     assert_eq!(retry["created_new"], false);

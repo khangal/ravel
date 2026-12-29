@@ -50,7 +50,7 @@ Capture never creates an ID whose code is already used in the project. Two machi
 
 ## Item files
 
-An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are next, waiting_on, review_on (quoted YYYY-MM-DD), key, source_url, completed (quoted UTC RFC 3339) and outcome. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
+An item starts with UTF-8 YAML front matter delimited by lines containing three hyphens. Required fields are version (1), id, kind, status and created (quoted UTC RFC 3339). Optional fields are next, waiting_on, review_on (quoted YYYY-MM-DD), key, source_url, session, completed (quoted UTC RFC 3339) and outcome. Require the first nonblank body line to be a single nonempty H1 used as the title. The remaining Markdown holds context and conditions. Write LF and accept CRLF. Always write dates quoted. Accept unquoted dates on read so a hand edit does not break the project.
 
 | Kind | Purpose | Example |
 | --- | --- | --- |
@@ -76,9 +76,9 @@ Normalize before writing or comparing. Trim the title, next and waiting_on. Conv
 | Stage | Command | Behavior |
 | --- | --- | --- |
 | 1 | init SLUG | Create project if absent and bind current directory. Repeat safely |
-| 1 | capture --json | Read one object on stdin and return id, ref, project, created_new, status, waiting_on and review_on |
+| 1 | capture --json | Read one object on stdin and return id, ref, project, created_new, status, waiting_on, review_on and session |
 | 1 | context --json | Return the bounded project briefing below |
-| 1 | show REF --json | Return id, ref, project, kind, title, status, created, completed, outcome, next, waiting_on, review_on, key, source_url and body, scoped to project |
+| 1 | show REF [--json] | Return id, ref, project, kind, title, status, created, completed, outcome, next, waiting_on, review_on, key, source_url, session and body, scoped to project. Without --json, print the same as text |
 | 1 | done REF [--outcome TEXT] --json | Close an item idempotently and return id, ref, status, completed and outcome |
 | 2 | hook session-start | Read a SessionStart event and report how many items are due |
 | 2 | setup [--yes] | Install the skill and the hook for the agents on this machine |
@@ -89,6 +89,7 @@ Normalize before writing or comparing. Trim the title, next and waiting_on. Conv
 | 3 | list [--json] | List every open item in the project, due or not |
 | 3 | list --done [--json] | List every closed item in the project, newest first |
 | 3 | edit REF --json | Read the fields to change on stdin and return id, ref, status, waiting_on, review_on and changed |
+| 3 | resume REF | Reopen the conversation the item was saved from, or show the item |
 | 3 | reopen REF --json | Open a closed item again and return id, ref, status, review_on and cleared |
 | 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
 | 3 | review --all [--json] | Explicit global review, including unassigned inbox once unbound capture exists |
@@ -106,7 +107,13 @@ Init prints a short confirmation that says whether it created the project or joi
 
 ## Changing a saved item
 
-Edit reads one JSON object of at most 1 MiB holding only the fields to change: title, kind, body, append, next, waiting_on, review_on, source_url and outcome. Null clears a field, except title and kind. Append adds a paragraph to the body and does nothing if the body already ends with it, so a retry is safe. Body replaces the whole text. Reject unknown fields, an object with nothing to change, and body together with append. The capture rules apply to every value. A new date or waiting_on needs an open item, and an outcome needs a closed one. The id, ref, key and created time never change. Changed names the fields that differ. An edit keeps no copy of the old value.
+Edit reads one JSON object of at most 1 MiB holding only the fields to change: title, kind, body, append, next, waiting_on, review_on, source_url, session and outcome. Null clears a field, except title and kind. Append adds a paragraph to the body and does nothing if the body already ends with it, so a retry is safe. Body replaces the whole text. Reject unknown fields, an object with nothing to change, and body together with append. The capture rules apply to every value. A new date or waiting_on needs an open item, and an outcome needs a closed one. The id, ref, key and created time never change. Changed names the fields that differ. An edit keeps no copy of the old value.
+
+### The conversation behind an item
+
+Session names the agent and the conversation an item was saved from, as in `claude 3f2b8c1d-6a4e-4d7f-9b05-1c8e7a92d460`. The agent is claude or codex and the ID is a UUID. Capture takes it from the environment, CLAUDE_CODE_SESSION_ID or CODEX_THREAD_ID, and not from its input. An empty variable is not set. Leave the session out when neither or both are set, because an agent started by another one inherits its variable. It is not part of the request, so a retry from another conversation is still a retry and keeps the first session. Only edit changes it later. It holds no folder, because folders differ between machines.
+
+Resume looks for the conversation in the agent's own files on this machine, reads the folder it started in from there, and replaces itself with `claude --resume ID` or `codex resume ID` in that folder. The command comes from a table in the binary and the checked ID. Never run or build a command from other text in an item. Without a terminal, print the command instead. If the item has no session, or the conversation or its folder is not on this machine, say which and show the item, with exit status 0.
 
 Done records the current time as completed, and the outcome when one is given. Outcome - reads the text from stdin. Repeating done keeps the first time and outcome, and may add an outcome that is missing. A different outcome is an error, because edit is the way to correct one. Items closed before completed existed stay without it. Never invent a time.
 
@@ -170,7 +177,7 @@ Setup connects the agents whose settings folder exists: ~/.claude or CLAUDE_CONF
 
 Print every location, and each change as it happens. Ask before the first one. When nobody can answer and --yes is missing, print the plan, change nothing and exit 2. Repeating setup changes nothing that is already right.
 
-Plan everything before writing. Never replace or remove a skill, folder or link that setup did not create, and never rewrite settings that are not valid JSON or have an unexpected form. In either case change nothing at all. Otherwise keep every other setting, their order, the indentation and a symlink from a dotfiles setup. Recognize a Ravel hook that is already there by its command and only correct its path. The hook starts the binary that ran setup.
+Plan everything before writing. Never replace or remove a skill, folder or link that setup did not create, and never rewrite settings that are not valid JSON or have an unexpected form. In either case change nothing at all. Otherwise keep every other setting, their order, the indentation and a symlink from a dotfiles setup. Recognize a Ravel hook that is already there by its command, correct its path and add a statusMessage if it has none. Codex uses that text as the name of the hook. The hook starts the binary that ran setup.
 
 Remove takes out the same things, and a settings file that is empty without them. Refresh is for the installer, so that the instructions match the binary after an update. It never brings back a hook that the user removed.
 

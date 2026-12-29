@@ -23,6 +23,7 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 - [x] Edit and reopen an item without changing its ref. Record when and how an item was closed, and list closed items.
 - [x] Add search for one project and, with --all, every project.
 - [x] Let an item name its next step and what it waits for. Bring it back when the item it waits for is done.
+- [x] Record the conversation an item was saved from and reopen it with resume. Show the item when that conversation is not on this machine.
 - [ ] Add unbound inbox capture and project bind. Include the unassigned inbox in review and search. Implement a second binding for an existing project on a different machine.
 - [x] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
 - [x] Test five-item cap, omitted count and local date boundaries in Asia/Ulaanbaatar. Keep cross-project review opt-in.

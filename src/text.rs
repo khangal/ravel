@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::record::{Item, Kind};
+use crate::record::{Item, Kind, Status};
 use crate::reference;
 use crate::waiting::Waits;
 
@@ -55,6 +55,52 @@ pub fn printable(text: &str) -> String {
     text.chars()
         .map(|c| if unsafe_char(c) { '\u{fffd}' } else { c })
         .collect()
+}
+
+/// What an item holds, by name and in display order.
+pub fn fields(item: &Item) -> [(&'static str, Option<String>); 12] {
+    let content = &item.content;
+    let status = match item.status {
+        Status::Open => "open",
+        Status::Done => "done",
+    };
+    [
+        ("title", Some(content.title.clone())),
+        ("kind", Some(content.kind.as_str().to_owned())),
+        ("status", Some(status.to_owned())),
+        ("next", content.next.clone()),
+        ("waiting_on", content.waiting_on.clone()),
+        ("review_on", content.review_on.map(|date| date.to_string())),
+        ("source_url", content.source_url.clone()),
+        ("key", content.key.clone()),
+        ("session", item.session.clone()),
+        ("completed", item.completed.map(|time| time.to_string())),
+        ("outcome", item.outcome.clone()),
+        ("body", Some(content.plain_body()).filter(|b| !b.is_empty())),
+    ]
+}
+
+/// One item in full.
+pub fn full_text(project: &str, item: &Item) -> String {
+    let title = printable(&item.content.title);
+    let mut out = format!("{}  {title}\n\n", reference::short(project, &item.id));
+    for (name, value) in fields(item) {
+        match (name, value) {
+            ("title", _) | (_, None) => {}
+            ("body", Some(text)) => out += &format!("\n{}", block(0, &text)),
+            (_, Some(text)) => out += &format!("  {name:<10}  {}\n", printable(&text)),
+        }
+    }
+    out
+}
+
+/// One word for a shell, quoted only when it has to be.
+pub fn shell_quoted(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+@%:,=".contains(c);
+    match !text.is_empty() && text.chars().all(plain) {
+        true => text.to_owned(),
+        false => format!("'{}'", text.replace('\'', r"'\''")),
+    }
 }
 
 /// A path with the home directory written as ~.

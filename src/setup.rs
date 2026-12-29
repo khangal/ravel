@@ -16,12 +16,14 @@ use crate::env::Env;
 use crate::error::{Error, Result};
 use crate::files;
 use crate::resolve;
-use crate::text::short_path;
+use crate::text::{shell_quoted, short_path};
 
 const SKILL: &str = include_str!("../integrations/skill/SKILL.md");
 /// Only a file with this text may be replaced or removed.
 const MARK: &str = "Installed by ravel setup";
 const HOOK: &str = " hook session-start";
+/// Codex lists the hook under this text. Claude Code shows it while it runs.
+const LABEL: &str = "Checking Ravel for due items";
 
 /// One location and what has to happen there. None means it is as it should be.
 struct Step {
@@ -289,12 +291,15 @@ fn add_hook(settings: &mut Value, command: &str) -> Option<bool> {
         .entry("SessionStart")
         .or_insert_with(|| json!([]))
         .as_array_mut()?;
-    let mut known = groups.iter_mut().flat_map(own_commands).peekable();
+    let mut known = groups.iter_mut().flat_map(own_hooks).peekable();
     if known.peek().is_some() {
         let mut changed = false;
-        for text in known {
-            changed |= *text != command;
-            *text = json!(command);
+        for hook in known {
+            changed |= hook.get("command") != Some(&json!(command));
+            hook.insert("command".into(), json!(command));
+            // A text that someone chose stays.
+            changed |= !hook.contains_key("statusMessage");
+            hook.entry("statusMessage").or_insert_with(|| json!(LABEL));
         }
         return Some(changed);
     }
@@ -302,19 +307,24 @@ fn add_hook(settings: &mut Value, command: &str) -> Option<bool> {
     groups.push(json!({
         // Compaction is left out, so a long session is not reminded twice.
         "matcher": "startup|resume|clear",
-        "hooks": [{"type": "command", "command": command, "timeout": 3}],
+        "hooks": [{
+            "type": "command",
+            "command": command,
+            "timeout": 3,
+            "statusMessage": LABEL,
+        }],
     }));
     Some(true)
 }
 
-/// The commands in one group that run Ravel's own hook, wherever it is.
-fn own_commands(group: &mut Value) -> impl Iterator<Item = &mut Value> {
+/// The hooks in one group that run Ravel, wherever it is.
+fn own_hooks(group: &mut Value) -> impl Iterator<Item = &mut Map<String, Value>> {
     let hooks = group.get_mut("hooks").and_then(Value::as_array_mut);
     hooks
         .into_iter()
         .flatten()
-        .filter_map(|hook| hook.get_mut("command"))
-        .filter(|command| runs_ravel(command))
+        .filter_map(Value::as_object_mut)
+        .filter(|hook| hook.get("command").is_some_and(runs_ravel))
 }
 
 fn runs_ravel(command: &Value) -> bool {
@@ -376,11 +386,7 @@ fn command(program: &Path) -> Result<String> {
     let program = program
         .to_str()
         .ok_or_else(|| Error::invalid(format!("{} is not valid UTF-8", program.display())))?;
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+@%:,=".contains(c);
-    Ok(match program.chars().all(plain) {
-        true => format!("{program}{HOOK}"),
-        false => format!("'{}'{HOOK}", program.replace('\'', r"'\''")),
-    })
+    Ok(format!("{}{HOOK}", shell_quoted(program)))
 }
 
 /// Show the plan and wait for an answer, unless it was given up front.

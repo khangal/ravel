@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use jiff::ZonedDateTime;
 
 use crate::error::{Error, Result};
+use crate::session::Session;
 
 /// Everything a command takes from its surroundings, so tests can supply it.
 pub struct Env {
@@ -18,6 +19,8 @@ pub struct Env {
     pub program: PathBuf,
     /// Whether a person can answer a question on stdin.
     pub interactive: bool,
+    /// The conversation of the agent that runs this command, if any.
+    pub session: Option<String>,
     pub cwd: PathBuf,
     pub now: ZonedDateTime,
 }
@@ -43,6 +46,7 @@ impl Env {
             codex_dir: absolute("CODEX_HOME").unwrap_or_else(|| home.join(".codex")),
             program: std::env::current_exe().unwrap_or_else(|_| "ravel".into()),
             interactive: std::io::stdin().is_terminal(),
+            session: Session::current(|name| std::env::var_os(name)).map(|s| s.to_string()),
             cwd: std::env::current_dir().map_err(|e| Error::io("open", Path::new("."), &e))?,
             now: ZonedDateTime::now(),
             home,

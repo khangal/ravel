@@ -17,6 +17,7 @@ Use Ravel only when the user names it or uses a ref. Do not save something to Ra
 - What is due: `ravel context --json`. Also run it once when the session-start hook reports items, and mention them briefly.
 - What is open or planned: `ravel list --json`. What was finished: `ravel list --done --json`.
 - Find an item: `ravel search WORDS --json`. An item must hold every word, so one or two distinctive words find more. Closed items are included.
+- The conversation an item came from: if show has a session, tell the user to run `ravel resume ATLAS-K7Q2` in a terminal. Do not run it yourself, because it opens a new agent.
 - Other projects: `ravel projects --json`, `ravel review --all --json` and `ravel search WORDS --all --json`, only when the user asks beyond this project.
 
 If no project is linked to the folder, say so and offer `ravel init NAME`. Never pick another project instead.
@@ -57,6 +58,8 @@ ravel capture --json <<'JSON'
 }
 JSON
 ```
+
+Ravel records this conversation with the item by itself. Do not write its ID into the body.
 
 Confirm only what the receipt says. If its status is done, that work was already completed and nothing is pending. If the command fails, tell the user what remains unsaved. Never store credentials, sensitive logs or whole conversations.
 

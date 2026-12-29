@@ -7,7 +7,8 @@
           {
             "type": "command",
             "command": "/REPLACE/WITH/ABSOLUTE/PATH/ravel hook session-start",
-            "timeout": 3
+            "timeout": 3,
+            "statusMessage": "Checking Ravel for due items"
           }
         ]
       }

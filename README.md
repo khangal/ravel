@@ -66,6 +66,7 @@ ravel reopen ATLAS-K7Q2 --json    # closed by mistake
 To look around yourself:
 
 ```sh
+ravel show ATLAS-K7Q2 # one item in full
 ravel list            # every open item in this project, due or not
 ravel list --done     # what was closed, when and how it ended
 ravel search queue    # items with these words, closed ones included
@@ -79,6 +80,16 @@ Often you don't know the day, only what has to happen first. Say “save in rave
 
 - If it waits for another item, such as ATLAS-K7Q2, it comes back by itself when that one is done.
 - For a deploy or a person, say when it has happened, as in “2.4 is out, update ravel”. You can also give a day to check again.
+
+### Back to the conversation
+
+An item saved by Claude Code or Codex remembers the conversation it came from. To continue there, with everything that was said:
+
+```sh
+ravel resume ATLAS-K7Q2
+```
+
+This opens the agent in the folder where the conversation took place. Conversations stay on the machine where they happened, so on another one Ravel says so and shows the item instead.
 
 ## Use it on two machines
 
