@@ -1,5 +1,7 @@
 //! Printing stored items for a person at a terminal.
 
+use std::path::Path;
+
 use crate::record::{Item, Kind};
 use crate::reference;
 
@@ -29,5 +31,24 @@ pub fn printable(text: &str) -> String {
     };
     text.chars()
         .map(|c| if unsafe_char(c) { '\u{fffd}' } else { c })
+        .collect()
+}
+
+/// A path with the home directory written as ~.
+pub fn short_path(path: &Path, home: &Path) -> String {
+    let text = match path.strip_prefix(home) {
+        Ok(rest) => Path::new("~").join(rest).display().to_string(),
+        Err(_) => path.display().to_string(),
+    };
+    printable(&text)
+}
+
+/// Several lines of stored text, each indented.
+pub fn block(indent: usize, text: &str) -> String {
+    text.lines()
+        .map(|line| match line.trim().is_empty() {
+            true => "\n".to_owned(),
+            false => format!("{:indent$}{}\n", "", printable(line)),
+        })
         .collect()
 }

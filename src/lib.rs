@@ -4,11 +4,13 @@
 mod briefing;
 mod change;
 mod config;
+mod conflict;
 mod env;
 mod error;
 mod files;
 mod hook;
 mod listing;
+mod location;
 mod overview;
 mod record;
 mod reference;
@@ -29,11 +31,13 @@ use uuid::{NoContext, Uuid};
 use briefing::Briefing;
 use change::Edit;
 use config::Config;
+use conflict::Conflict;
 use listing::{Closed, Listing};
 use overview::Survey;
 use record::{Capture, Item, Status};
 use reference::Reference;
 use store::Project;
+use text::short_path;
 
 pub use env::Env;
 pub use error::{Error, Result};
@@ -72,6 +76,11 @@ Example:
   ravel edit ATLAS-K7Q2 --json <<'JSON'
   {"review_on": "2027-01-04"}
   JSON"#;
+
+const STORE_HELP: &str = "\
+Use a folder that Dropbox or a similar service syncs to share items between
+machines. Run the same command on each machine, one after the other, once the
+folder has synced. The old folder is copied, never changed.";
 
 /// Remember deferred work and bring it back in the next session.
 #[derive(Parser)]
@@ -158,6 +167,27 @@ enum Command {
         /// Print one JSON object instead of text
         #[arg(long)]
         json: bool,
+    },
+    /// Show the versions of an item that two machines changed, and keep one
+    Resolve {
+        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+        #[arg(value_name = "REF")]
+        reference: String,
+        /// Keep this version, remove the others and print what they said
+        #[arg(long, value_name = "N")]
+        keep: Option<usize>,
+        /// Print one JSON object instead of text
+        #[arg(long)]
+        json: bool,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
+    },
+    /// Show the folder that holds all items, or move them to another one
+    #[command(after_help = STORE_HELP)]
+    Store {
+        /// The new folder, such as ~/Dropbox/ravel
+        folder: Option<PathBuf>,
     },
     /// Answer a coding agent's hook event from stdin
     Hook {
@@ -258,6 +288,20 @@ fn execute(
         } => return list(env, done, Scope { json, project }, warnings),
         Command::Projects { json } => return projects(env, json, warnings),
         Command::Review { all: _, json } => return review(env, json, warnings),
+        Command::Resolve {
+            reference,
+            keep,
+            json,
+            project,
+        } => return resolve_versions(env, &reference, keep, Scope { json, project }, warnings),
+        Command::Store { folder: None } => {
+            let config = Config::load(&env.config_dir, &env.home)?;
+            let home = resolve(&env.home);
+            return Ok(short_path(config.data_dir(&env.data_dir, &home)?, &home));
+        }
+        Command::Store {
+            folder: Some(folder),
+        } => return move_store(env, &folder, warnings),
         Command::Hook {
             event: HookEvent::SessionStart,
         } => session_start(env, stdin, warnings)?,
@@ -268,16 +312,9 @@ fn execute(
 fn init(env: &Env, slug: &str, warnings: &mut Vec<String>) -> Result<String> {
     store::check_slug(slug)?;
     let root = resolve(&env.cwd);
-    let data_dir = resolve(&env.data_dir);
     if resolve(&env.home).starts_with(&root) {
         return Err(Error::invalid(format!(
             "refusing to bind {}: every project below it would share these items",
-            root.display()
-        )));
-    }
-    if data_dir.starts_with(&root) || root.starts_with(&data_dir) {
-        return Err(Error::invalid(format!(
-            "refusing to bind {}: it overlaps the data store",
             root.display()
         )));
     }
@@ -285,6 +322,13 @@ fn init(env: &Env, slug: &str, warnings: &mut Vec<String>) -> Result<String> {
     let _lock = files::lock(&env.config_dir)?;
     let mut config = Config::load(&env.config_dir, &env.home)?;
     warnings.append(&mut config.warnings);
+    let data_dir = data_dir(env, &config)?;
+    if overlap(&resolve(&data_dir), &root) {
+        return Err(Error::invalid(format!(
+            "refusing to bind {}: it overlaps the data store",
+            root.display()
+        )));
+    }
     let bound = config.bound_to(&root).map(str::to_owned);
     if let Some(other) = bound.as_deref().filter(|other| *other != slug) {
         return Err(Error::invalid(format!(
@@ -292,10 +336,10 @@ fn init(env: &Env, slug: &str, warnings: &mut Vec<String>) -> Result<String> {
             root.display()
         )));
     }
-    let origin = match Project::open(&env.data_dir, slug)? {
+    let origin = match Project::open(&data_dir, slug)? {
         Some(_) => "Using existing",
         None => {
-            Project::create(&env.data_dir, slug)?;
+            Project::create(&data_dir, slug)?;
             "Created"
         }
     };
@@ -303,6 +347,82 @@ fn init(env: &Env, slug: &str, warnings: &mut Vec<String>) -> Result<String> {
         config.bind(slug, &root)?;
     }
     Ok(format!("{origin} project {slug} for {}", root.display()))
+}
+
+/// Copy the items to another folder and use that one from now on.
+fn move_store(env: &Env, folder: &Path, warnings: &mut Vec<String>) -> Result<String> {
+    let home = resolve(&env.home);
+    let to = resolve(&env.cwd.join(config::expand(folder, &env.home)));
+    let _lock = files::lock(&env.config_dir)?;
+    let mut config = Config::load(&env.config_dir, &env.home)?;
+    warnings.append(&mut config.warnings);
+
+    let from = resolve(config.store(&env.data_dir));
+    let (old, new) = (short_path(&from, &home), short_path(&to, &home));
+    if from == to {
+        data_dir(env, &config)?;
+        return Ok(format!("Already using {new}"));
+    }
+    if overlap(&from, &to) {
+        return Err(Error::invalid(format!(
+            "{new} overlaps the current store {old}"
+        )));
+    }
+    if let Some((slug, root)) = config.bindings().find(|(_, root)| overlap(root, &to)) {
+        return Err(Error::invalid(format!(
+            "{new} overlaps {}, a folder of project {slug}. Keep items out of source code",
+            short_path(root, &home)
+        )));
+    }
+
+    let joined = location::check(&to)?;
+    let copied = match data_dir(env, &config) {
+        Ok(_) => location::copy(&from, &to)?,
+        // The user may have moved the folder. An empty one would hide that.
+        Err(_) if joined => {
+            config.set_store(&to)?;
+            return Ok(format!(
+                "Items are now in {new}\n{old} is missing, so nothing was copied from it."
+            ));
+        }
+        Err(e) => return Err(e),
+    };
+    config.set_store(&to)?;
+
+    let mut out = format!("Items are now in {new}\n");
+    out += &match copied.new {
+        0 => "No new items to copy".to_owned(),
+        1 => "Copied 1 item".to_owned(),
+        n => format!("Copied {n} items"),
+    };
+    match copied.present {
+        0 => {}
+        1 => out += ", 1 was already there",
+        n => out += &format!(", {n} were already there"),
+    }
+    out += ".\n";
+    if from.exists() {
+        out += &format!("The old folder {old} is unchanged and no longer used.\n");
+    }
+    out += match joined {
+        true => {
+            "It already had projects. Run ravel projects to see them, and ravel init \
+             in a project folder to link it.\n"
+        }
+        false => "On another machine, let the folder sync first, then run ravel store there.\n",
+    };
+    Ok(out)
+}
+
+fn data_dir(env: &Env, config: &Config) -> Result<PathBuf> {
+    config
+        .data_dir(&env.data_dir, &resolve(&env.home))
+        .map(Path::to_owned)
+}
+
+/// Whether one directory contains the other or both are the same.
+fn overlap(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
 }
 
 fn capture(env: &Env, project: &Project, stdin: &mut dyn Read) -> Result<Value> {
@@ -361,7 +481,10 @@ fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
 fn context(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Value> {
     warn_unknown_zone(env, warnings);
     let briefing = match select_project(env, scope, warnings)? {
-        Some(project) => brief(env, &project)?,
+        Some(project) => {
+            warnings.extend(project.conflict_warnings()?);
+            brief(env, &project)?
+        }
         None => Briefing::empty(env.now.date()),
     };
     Ok(json!(briefing))
@@ -386,15 +509,16 @@ fn session_start(env: &Env, stdin: &mut dyn Read, warnings: &mut Vec<String>) ->
     let dir = fs::canonicalize(&dir).map_err(|e| Error::io("open", &dir, &e))?;
 
     let due = match project_at(env, &dir, warnings) {
-        Ok(Some(project)) => {
-            brief(env, &project).map(|briefing| briefing.items.len() + briefing.omitted)
-        }
-        Ok(None) => Ok(0),
+        Ok(Some(project)) => brief(env, &project).and_then(|briefing| {
+            let conflict = !project.conflicts()?.is_empty();
+            Ok((briefing.items.len() + briefing.omitted, conflict))
+        }),
+        Ok(None) => Ok((0, false)),
         Err(e) => Err(e),
     };
     Ok(match due {
-        Ok(0) => json!({}),
-        Ok(count) => hook::reminder(count),
+        Ok((0, false)) => json!({}),
+        Ok((count, conflict)) => hook::reminder(count, conflict),
         Err(e) => {
             warnings.push(e.to_string());
             hook::unreadable()
@@ -463,6 +587,7 @@ fn list(env: &Env, done: bool, scope: Scope, warnings: &mut Vec<String>) -> Resu
     warn_unknown_zone(env, warnings);
     let json = scope.json;
     let project = required(env, scope, warnings)?;
+    warnings.extend(project.conflict_warnings()?);
     let items = project.scan()?.complete(&project.slug)?;
     let (today, tz) = (env.now.date(), env.now.time_zone());
     if done {
@@ -505,7 +630,7 @@ fn survey(env: &Env, warnings: &mut Vec<String>) -> Result<(Config, Survey)> {
     warn_unknown_zone(env, warnings);
     let mut config = Config::load(&env.config_dir, &env.home)?;
     warnings.append(&mut config.warnings);
-    let survey = Survey::read(&env.data_dir, &config, warnings)?;
+    let survey = Survey::read(&data_dir(env, &config)?, &config, warnings)?;
     Ok((config, survey))
 }
 
@@ -515,10 +640,58 @@ fn warn_unknown_zone(env: &Env, warnings: &mut Vec<String>) {
     }
 }
 
+/// Show every version of an item, or keep one of them.
+fn resolve_versions(
+    env: &Env,
+    reference: &str,
+    keep: Option<usize>,
+    scope: Scope,
+    warnings: &mut Vec<String>,
+) -> Result<String> {
+    let json = scope.json;
+    let (project, id) = find(env, reference, scope, warnings)?;
+    let _lock = match keep {
+        Some(_) => Some(files::lock(&env.config_dir)?),
+        None => None,
+    };
+    let versions = project.versions(&id)?;
+    let conflict = Conflict {
+        project: &project.slug,
+        id: &id,
+        versions: &versions,
+    };
+    let Some(number) = keep else {
+        return Ok(match json {
+            true => conflict.json(|item| full(&project, item)).to_string(),
+            false => conflict.text(),
+        });
+    };
+    let chosen = number.wrapping_sub(1);
+    let version = versions.get(chosen).ok_or_else(|| {
+        Error::invalid(format!(
+            "there is no version {number}, choose from 1 to {}",
+            versions.len()
+        ))
+    })?;
+    let item = version
+        .item
+        .as_ref()
+        .map_err(|problem| Error::storage(format!("version {number} cannot be read: {problem}")))?;
+    project.keep(&versions, chosen)?;
+    Ok(match json {
+        true => conflict.kept_json(chosen, item).to_string(),
+        false => conflict.kept_text(chosen),
+    })
+}
+
 fn show(project: &Project, id: &str) -> Result<Value> {
-    let item = project.get(id)?;
+    Ok(full(project, &project.get(id)?))
+}
+
+/// Every field of one item.
+fn full(project: &Project, item: &Item) -> Value {
     let content = &item.content;
-    Ok(json!({
+    json!({
         "id": item.id,
         "ref": reference::short(&project.slug, &item.id),
         "project": project.slug,
@@ -532,11 +705,25 @@ fn show(project: &Project, id: &str) -> Result<Value> {
         "key": content.key,
         "source_url": content.source_url,
         "body": content.body,
-    }))
+    })
+}
+
+/// Like `find`, with a warning if the item has more than one version.
+fn locate(
+    env: &Env,
+    text: &str,
+    scope: Scope,
+    warnings: &mut Vec<String>,
+) -> Result<(Project, String)> {
+    let (project, id) = find(env, text, scope, warnings)?;
+    if project.conflicts()?.contains(&id) {
+        warnings.push(project.conflict_warning(&id));
+    }
+    Ok((project, id))
 }
 
 /// The project and full ID that a reference stands for.
-fn locate(
+fn find(
     env: &Env,
     text: &str,
     mut scope: Scope,
@@ -565,7 +752,9 @@ fn required(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Proje
 /// The project named by -p, or the one bound to the current directory.
 fn select_project(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Option<Project>> {
     if let Some(slug) = scope.project {
-        return match Project::open(&env.data_dir, &slug)? {
+        store::check_slug(&slug)?;
+        let config = Config::load(&env.config_dir, &env.home)?;
+        return match Project::open(&data_dir(env, &config)?, &slug)? {
             Some(project) => Ok(Some(project)),
             None => Err(Error::invalid(format!("no project named {slug}"))),
         };
@@ -580,7 +769,7 @@ fn project_at(env: &Env, dir: &Path, warnings: &mut Vec<String>) -> Result<Optio
     let Some(slug) = config.project_for(dir) else {
         return Ok(None);
     };
-    match Project::open(&env.data_dir, slug)? {
+    match Project::open(&data_dir(env, &config)?, slug)? {
         Some(project) => Ok(Some(project)),
         None => Err(Error::storage(format!(
             "this directory is bound to {slug}, but the store has no such project. \

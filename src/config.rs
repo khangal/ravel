@@ -9,6 +9,7 @@ use toml_edit::{Array, DocumentMut, Item, Table, value};
 use crate::error::{Error, Result};
 use crate::files;
 use crate::store::check_slug;
+use crate::text::short_path;
 
 pub struct Config {
     /// The real file, so saving keeps a symlink from a dotfiles setup intact.
@@ -16,6 +17,8 @@ pub struct Config {
     original: Option<Vec<u8>>,
     document: DocumentMut,
     bindings: Vec<Binding>,
+    /// The folder chosen with `ravel store`, if any.
+    store: Option<PathBuf>,
     pub warnings: Vec<String>,
 }
 
@@ -34,6 +37,7 @@ impl Config {
             original,
             document: DocumentMut::new(),
             bindings: Vec::new(),
+            store: None,
             warnings: Vec::new(),
         };
         if let Some(bytes) = &config.original {
@@ -46,11 +50,47 @@ impl Config {
             let text = std::str::from_utf8(bytes).map_err(|e| bad(e.to_string()))?;
             let document: DocumentMut = text.parse().map_err(|e| bad(format!("{e}")))?;
             let (bindings, warnings) = read_bindings(&document, home).map_err(bad)?;
+            config.store = read_store(&document, home).map_err(bad)?;
             (config.document, config.bindings, config.warnings) = (document, bindings, warnings);
         } else {
             config.document["version"] = value(1);
         }
         Ok(config)
+    }
+
+    /// The folder that should hold the items, present or not.
+    pub fn store<'a>(&'a self, default: &'a Path) -> &'a Path {
+        self.store.as_deref().unwrap_or(default)
+    }
+
+    /// The folder that holds the items. A chosen folder has to be there: an
+    /// empty list would look like finished work when Dropbox is not running.
+    pub fn data_dir<'a>(&'a self, default: &'a Path, home: &Path) -> Result<&'a Path> {
+        let dir = self.store(default);
+        if self.store.is_some() {
+            let projects = dir.join("projects");
+            match fs::metadata(&projects) {
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                    return Err(Error::storage(format!(
+                        "the item folder {} is missing. If Dropbox or a similar service \
+                         syncs it, check that it is running and up to date. If the folder \
+                         has moved, run ravel store with its new place",
+                        short_path(dir, home)
+                    )));
+                }
+                Err(e) => return Err(Error::io("open", &projects, &e)),
+            }
+        }
+        Ok(dir)
+    }
+
+    /// Keep the items in `dir` from now on.
+    pub fn set_store(&mut self, dir: &Path) -> Result<()> {
+        self.document["store"] = value(utf8(dir)?);
+        self.save()?;
+        self.store = Some(dir.to_owned());
+        Ok(())
     }
 
     /// The project of the deepest bound directory containing `dir`.
@@ -79,9 +119,7 @@ impl Config {
 
     /// Add a binding and save, leaving comments and unknown settings alone.
     pub fn bind(&mut self, slug: &str, root: &Path) -> Result<()> {
-        let text = root
-            .to_str()
-            .ok_or_else(|| Error::invalid(format!("{} is not valid UTF-8", root.display())))?;
+        let text = utf8(root)?;
         let mut projects = Table::new();
         projects.set_implicit(true);
         self.document
@@ -102,18 +140,47 @@ impl Config {
             })
             .ok_or_else(|| Error::storage(format!("cannot add a path to {}", self.path.display())))?
             .push(text);
+        self.save()?;
+        self.bindings.push(Binding {
+            root: root.to_owned(),
+            slug: slug.to_owned(),
+        });
+        Ok(())
+    }
 
+    fn save(&mut self) -> Result<()> {
         let bytes = self.document.to_string().into_bytes();
         match &self.original {
             Some(before) => files::replace(&self.path, before, &bytes)?,
             None => files::create(&self.path, &bytes)?,
         }
         self.original = Some(bytes);
-        self.bindings.push(Binding {
-            root: root.to_owned(),
-            slug: slug.to_owned(),
-        });
         Ok(())
+    }
+}
+
+fn utf8(path: &Path) -> Result<&str> {
+    path.to_str()
+        .ok_or_else(|| Error::invalid(format!("{} is not valid UTF-8", path.display())))
+}
+
+/// Replace a leading ~/ with the home directory.
+pub fn expand(path: &Path, home: &Path) -> PathBuf {
+    match path.strip_prefix("~") {
+        Ok(rest) => home.join(rest),
+        Err(_) => path.to_owned(),
+    }
+}
+
+fn read_store(document: &DocumentMut, home: &Path) -> std::result::Result<Option<PathBuf>, String> {
+    let Some(setting) = document.get("store") else {
+        return Ok(None);
+    };
+    let text = setting.as_str().ok_or("store must be a string")?;
+    let path = expand(Path::new(text), home);
+    match path.is_absolute() {
+        true => Ok(Some(path)),
+        false => Err(format!("store {text:?} must be absolute or start with ~/")),
     }
 }
 

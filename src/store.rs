@@ -1,5 +1,6 @@
 //! The synced data tree: one directory per project, one file per item.
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -53,6 +54,14 @@ pub struct Scan {
     malformed: Vec<String>,
 }
 
+/// One of the files that claim to be the same item.
+pub struct Version {
+    pub file: String,
+    pub bytes: Vec<u8>,
+    pub item: std::result::Result<Item, String>,
+    path: PathBuf,
+}
+
 impl Scan {
     /// The items, or an error naming every file that could hide one.
     pub fn complete(self, slug: &str) -> Result<Vec<Item>> {
@@ -60,7 +69,7 @@ impl Scan {
             return Ok(self.items);
         }
         Err(Error::storage(format!(
-            "project {slug} has malformed items, fix or remove them:\n  {}",
+            "project {slug} has items that cannot be read:\n  {}",
             self.malformed.join("\n  ")
         )))
     }
@@ -125,6 +134,12 @@ impl Project {
             if hidden || path.extension() != Some(OsStr::new("md")) {
                 continue;
             }
+            // Reported by `conflicts`, so it does not hide everything else.
+            if let Some(id) = path.file_name().and_then(OsStr::to_str).and_then(copy_of)
+                && file_type(&dir.join(file_name(id)))?.is_some()
+            {
+                continue;
+            }
             match read_item(&path) {
                 Ok(Some((_, item))) => scan.items.push(item),
                 Ok(None) => {} // removed since the listing
@@ -161,17 +176,87 @@ impl Project {
 
     /// The ID of every item file, readable or not.
     pub fn ids(&self) -> Result<Vec<String>> {
+        let id = |name: String| {
+            let id = name.strip_suffix(".md")?;
+            check_id(id).is_ok().then(|| id.to_owned())
+        };
+        Ok(self.names()?.into_iter().filter_map(id).collect())
+    }
+
+    /// The items that a sync service holds more than one version of.
+    pub fn conflicts(&self) -> Result<Vec<String>> {
+        let names = self.names()?;
+        let ids: BTreeSet<_> = names.iter().filter_map(|name| copy_of(name)).collect();
+        Ok(ids
+            .into_iter()
+            .filter(|id| names.contains(&file_name(id)))
+            .map(str::to_owned)
+            .collect())
+    }
+
+    /// One line for each item that needs a decision.
+    pub fn conflict_warnings(&self) -> Result<Vec<String>> {
+        let ids = self.conflicts()?;
+        Ok(ids.iter().map(|id| self.conflict_warning(id)).collect())
+    }
+
+    pub fn conflict_warning(&self, id: &str) -> String {
+        let name = reference::short(&self.slug, id);
+        format!("{name} has more than one version, run ravel resolve {name}")
+    }
+
+    /// Every version of one item. The first is the one all commands use.
+    pub fn versions(&self, id: &str) -> Result<Vec<Version>> {
+        let mut names = self.names()?;
+        names.retain(|name| copy_of(name) == Some(id));
+        names.sort();
+        names.insert(0, file_name(id));
+        let dir = self.dir.join("items");
+        let mut versions = Vec::new();
+        for file in names {
+            let path = dir.join(&file);
+            match read_real_file(&path)? {
+                Some(bytes) => versions.push(Version {
+                    item: Item::parse(&bytes, id),
+                    file,
+                    path,
+                    bytes,
+                }),
+                None if versions.is_empty() => {
+                    return Err(Error::invalid(format!(
+                        "project {} has no item {id}",
+                        self.slug
+                    )));
+                }
+                None => {} // removed since the listing
+            }
+        }
+        Ok(versions)
+    }
+
+    /// Make one version the item and remove the others. The caller holds the
+    /// lock and has checked that the version can be read.
+    pub fn keep(&self, versions: &[Version], chosen: usize) -> Result<()> {
+        let (item, copies) = versions.split_first().expect("an item has a version");
+        if chosen > 0 {
+            files::replace(&item.path, &item.bytes, &versions[chosen].bytes)?;
+        }
+        for copy in copies {
+            files::remove(&copy.path, &copy.bytes)?;
+        }
+        Ok(())
+    }
+
+    fn names(&self) -> Result<Vec<String>> {
         let Some(dir) = self.items_dir()? else {
             return Ok(Vec::new());
         };
         let failed = |e: io::Error| Error::io("read", &dir, &e);
-        let mut ids = Vec::new();
+        let mut names = Vec::new();
         for entry in fs::read_dir(&dir).map_err(failed)? {
-            let name = entry.map_err(failed)?.file_name();
-            let id = name.to_str().and_then(|name| name.strip_suffix(".md"));
-            ids.extend(id.filter(|id| check_id(id).is_ok()).map(str::to_owned));
+            names.extend(entry.map_err(failed)?.file_name().into_string().ok());
         }
-        Ok(ids)
+        Ok(names)
     }
 
     pub fn get(&self, id: &str) -> Result<Item> {
@@ -190,7 +275,7 @@ impl Project {
         if self.items_dir()?.is_none() {
             files::create_dir(&dir)?;
         }
-        files::create(&dir.join(format!("{}.md", item.id)), &bytes)
+        files::create(&dir.join(file_name(&item.id)), &bytes)
     }
 
     /// Change one item and return it before and after. The caller holds the lock.
@@ -214,10 +299,7 @@ impl Project {
     fn load(&self, id: &str) -> Result<(PathBuf, Vec<u8>, Item)> {
         check_id(id).map_err(Error::Invalid)?;
         let missing = || Error::invalid(format!("project {} has no item {id}", self.slug));
-        let path = self
-            .items_dir()?
-            .ok_or_else(missing)?
-            .join(format!("{id}.md"));
+        let path = self.items_dir()?.ok_or_else(missing)?.join(file_name(id));
         let found = read_item(&path)
             .map_err(|problem| Error::storage(format!("malformed item {problem}")))?;
         let (bytes, item) = found.ok_or_else(missing)?;
@@ -228,6 +310,19 @@ impl Project {
         let dir = self.dir.join("items");
         Ok(is_real_dir(&dir)?.then_some(dir))
     }
+}
+
+pub fn file_name(id: &str) -> String {
+    format!("{id}.md")
+}
+
+/// The item that a sync service's extra file belongs to. Each service adds its
+/// own text after the name: `ID (Ana's conflicted copy 2026-12-29).md`,
+/// `ID 2.md`, `ID.sync-conflict-20261229-183600-ABCDEFG.md`.
+fn copy_of(name: &str) -> Option<&str> {
+    let (id, added) = name.strip_suffix(".md")?.split_at_checked(36)?;
+    let separate = added.starts_with(|c: char| !c.is_alphanumeric());
+    (separate && check_id(id).is_ok()).then_some(id)
 }
 
 fn read_item(path: &Path) -> std::result::Result<Option<(Vec<u8>, Item)>, String> {
@@ -254,7 +349,7 @@ fn is_real_dir(path: &Path) -> Result<bool> {
 }
 
 /// Read a regular file without following a symlink out of the store.
-fn read_real_file(path: &Path) -> Result<Option<Vec<u8>>> {
+pub fn read_real_file(path: &Path) -> Result<Option<Vec<u8>>> {
     match file_type(path)? {
         None => Ok(None),
         Some(kind) if kind.is_file() => files::read(path),

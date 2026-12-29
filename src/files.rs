@@ -85,6 +85,18 @@ pub fn replace(path: &Path, before: &[u8], after: &[u8]) -> Result<()> {
     sync_dir(dir)
 }
 
+/// Remove a file, but only if it still holds `bytes`.
+pub fn remove(path: &Path, bytes: &[u8]) -> Result<()> {
+    if read(path)?.as_deref() != Some(bytes) {
+        return Err(Error::storage(format!(
+            "{} was changed by another program and was not removed",
+            path.display()
+        )));
+    }
+    fs::remove_file(path).map_err(|e| Error::io("remove", path, &e))?;
+    sync_dir(path.parent().unwrap_or(Path::new(".")))
+}
+
 /// Write and flush a hidden sibling, which readers ignore.
 fn write_temp<'a>(path: &'a Path, bytes: &[u8]) -> Result<(&'a Path, NamedTempFile)> {
     let dir = path.parent().unwrap_or(Path::new("."));

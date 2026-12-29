@@ -2,7 +2,7 @@
 
 Remember the work you defer during a coding session. Bring it back when you return to the project, even if you switch agents or machines.
 
-**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. The cross-project views, projects and review, are built. Search, the unassigned inbox and sync are not.
+**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. The cross-project views, projects and review, are built. So is sharing items between machines through a folder such as Dropbox. Search and the unassigned inbox are not.
 
 ## The first workflow
 
@@ -54,6 +54,27 @@ ravel projects        # every project with its due and open items
 ravel review --all    # everything due, grouped by project
 ```
 
+## Use it on two machines
+
+Keep the items in a folder that Dropbox or a similar service syncs. On the machine that has your items:
+
+```sh
+ravel store ~/Dropbox/ravel
+```
+
+It copies everything, checks the copy and uses that folder from then on. The old folder stays as it was. When the folder has synced, run the same command on the other machine. It adds the items that exist only there. Then link each project:
+
+```sh
+cd ~/dev/atlas
+ravel init atlas
+```
+
+- In Finder, choose “Make Available Offline” for the folder, so items can be read without a connection.
+- If the folder goes missing, for example because Dropbox is signed out, Ravel stops with an error. It never starts an empty list.
+- If you change the same item on both machines before they sync, Dropbox keeps two files. Ravel uses the first, warns you, and `ravel resolve ATLAS-K7Q2` shows both so you can keep one.
+
+The folder holds your notes as plain text, so anyone with access to it can read them.
+
 ## Start development
 
 Open this folder in Codex or Claude Code. Use this prompt for the next session.
@@ -61,14 +82,14 @@ Open this folder in Codex or Claude Code. Use this prompt for the next session.
 > Read AGENTS.md and implement the next unchecked milestone from ROADMAP.md. Start with a failing test. Demonstrate the result in a temporary home. Leave my real config, Git remotes and agent settings untouched.
 
 - [SPEC.md](SPEC.md) defines commands, storage and the briefing.
-- [ARCHITECTURE.md](ARCHITECTURE.md) covers local writes, project discovery and sync.
+- [ARCHITECTURE.md](ARCHITECTURE.md) covers local writes, project discovery and sharing between machines.
 - [ROADMAP.md](ROADMAP.md) lists acceptance tests in implementation order.
 - [integrations/README.md](integrations/README.md) explains the agent handoff.
 - [fixtures/README.md](fixtures/README.md) gives a reproducible test scenario.
 
 ## Design choices
 
-Keep one Markdown file per item in a separate private Git store. Keep machine-specific checkout paths in local config. Give agents a narrow JSON interface. Postpone SQLite until search performance warrants a rebuildable index. No hosted service, embedded model or daemon is needed.
+Keep one Markdown file per item, outside your source code, in a folder you can sync with a service you already use. Keep machine-specific checkout paths in local config. Give agents a narrow JSON interface. Postpone SQLite until search performance warrants a rebuildable index. No hosted service, embedded model or daemon is needed.
 
 ## Release
 

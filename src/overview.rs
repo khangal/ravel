@@ -12,7 +12,7 @@ use crate::config::Config;
 use crate::error::{Error, Result};
 use crate::record::{Item, Status};
 use crate::store::{self, Project};
-use crate::text::{item_line, printable};
+use crate::text::{item_line, printable, short_path};
 
 /// Every item in the store, plus the projects that could not be read.
 pub struct Survey {
@@ -54,7 +54,10 @@ impl Survey {
         };
         for slug in slugs {
             let items = Project::open(data_dir, &slug).and_then(|project| match project {
-                Some(project) => project.scan()?.complete(&slug),
+                Some(project) => {
+                    warnings.extend(project.conflict_warnings()?);
+                    project.scan()?.complete(&slug)
+                }
                 None => Err(Error::storage(format!(
                     "the store has no complete project named {slug}"
                 ))),
@@ -163,12 +166,4 @@ fn unreadable_text(slugs: &[String]) -> String {
         [] => String::new(),
         _ => format!("\nCould not read: {}\n", printable(&slugs.join(", "))),
     }
-}
-
-fn short_path(path: &Path, home: &Path) -> String {
-    let text = match path.strip_prefix(home) {
-        Ok(rest) => Path::new("~").join(rest).display().to_string(),
-        Err(_) => path.display().to_string(),
-    };
-    printable(&text)
 }

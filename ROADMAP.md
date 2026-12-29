@@ -24,11 +24,13 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 - [ ] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
 - [x] Test five-item cap, omitted count and local date boundaries in Asia/Ulaanbaatar. Keep cross-project review opt-in.
 
-## 4 · Sync without touching source code
+## 4 · Share items between machines
 
-- [ ] Implement validate and sync. Use a local bare remote and two temporary clones. Verify offline writes, independent additions, divergent edits to one title and rejected pushes.
-- [ ] Verify the source repository's index, current branch and working tree remain unchanged. Test a merge that introduces duplicate retry keys.
-- [ ] Smoke-test with dummy data on both Macs before relying on it for work.
+A folder that Dropbox or a similar service syncs replaces the planned Git sync, because it needs no command when you switch machines.
+
+- [x] Add store to copy the items to a chosen folder and use it. Test a second machine joining with its own items, a missing folder, unsuitable folders, differing items and a copy that stopped halfway.
+- [x] Keep a project readable when a service leaves a second version of an item. Add resolve to compare versions and keep one without losing the other's text.
+- [ ] Smoke-test with dummy data on two Macs through Dropbox itself before relying on it for work.
 
 ## Later
 

@@ -30,11 +30,13 @@ Use absolute XDG_CONFIG_HOME and XDG_DATA_HOME when set. Fallbacks on macOS and 
 
 | Location | Contents |
 | --- | --- |
-| ~/.config/ravel/config.toml | Local bindings, outside Git |
-| ~/.config/ravel/ravel.lock | Local write lock, outside Git |
+| ~/.config/ravel/config.toml | Local bindings and the store setting, never synced |
+| ~/.config/ravel/ravel.lock | Local write lock, never synced |
 | ~/.local/share/ravel/projects/<slug>/project.toml | Project identity |
 | ~/.local/share/ravel/projects/<slug>/items/<uuid>.md | Items of every kind and state |
 | ~/.local/share/ravel/inbox/<uuid>.md | Unassigned captures, introduced in milestone 3 |
+
+The optional store setting in config.toml replaces ~/.local/share/ravel with another folder. It must be absolute or start with ~/.
 
 Use immutable lowercase slugs matching [a-z0-9][a-z0-9_-]* in v1. A slug identifies the same project across machines. A checkout path never appears in a synced record. Use canonical lowercase UUIDv7 for item IDs. See fixtures for exact serialization.
 
@@ -59,7 +61,7 @@ An item starts with UTF-8 YAML front matter delimited by lines containing three 
 
 Status is open or done. Default open. Completed items stay in place. A missing kind defaults to inbox on capture. Reject duplicate YAML keys, invalid dates, mismatched IDs, unsupported versions and empty titles. Never silently normalize broken input.
 
-Every .md file under items must be a regular file named by its ID. Report any other .md file as malformed. Ignore dotfiles and other extensions. Reject symlinks at or below the projects directory. Create files and directories readable only by the user.
+Every .md file under items must be a regular file named by its ID. Report any other .md file as malformed, except the extra versions described under Several versions of one item. Ignore dotfiles and other extensions. Reject symlinks at or below the projects directory. Create files and directories readable only by the user.
 
 One malformed record must not hide a reminder or block unrelated work. Context, and capture with a key, fail and name every malformed file. Capture without a key still succeeds. Show, edit, done and reopen read only the requested item.
 
@@ -87,12 +89,14 @@ Normalize before writing or comparing. Trim the title. Convert CRLF to LF in the
 | 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
 | 3 | review --all [--json] | Explicit global review, including unassigned inbox once unbound capture exists |
 | 3 | project bind SLUG PATH | Add another checkout to an existing project |
-| 4 | validate --all | Check all metadata and records before synchronization |
-| 4 | sync | Explicit sync of the private data repository |
+| 4 | store | Print the folder that holds the items |
+| 4 | store FOLDER | Copy the items to another folder and use it from now on |
+| 4 | resolve REF [--json] | Show every version of an item that two machines changed |
+| 4 | resolve REF --keep N [--json] | Keep one version, remove the others and return their text |
 
 Item commands allow -p SLUG to select a project explicitly. A write accepts a short reference only when it matches exactly one item. The optional key deduplicates retries within one project, including completed items. Compare normalized capture fields excluding generated fields and status. An identical retry returns the original ID with created_new false. The receipt includes status, so a retry of completed work is not mistaken for a pending reminder. Changed content under the same key is an error that names the existing ID. Without a key every capture is distinct. To postpone an item, edit its review_on.
 
-JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage or Git failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
+JSON mode emits one object on stdout on success. Errors use stderr with no partial JSON. Optional values are null when absent. Exit 0 for success, 2 for invalid input or scope, 1 for storage failure. Malformed files on disk are storage failures. With no project, context returns an empty result with project null. Other operations fail closed until milestone 3 permits unbound capture to the global inbox. Never fall back to a different project's data. A directory bound to a project that is missing from the store is a storage failure, never an empty briefing.
 
 Init prints a short confirmation that says whether it created the project or joined an existing one. It refuses a directory already bound to another project. It also refuses the home directory and its parents, and any directory that contains or sits inside the data store.
 
@@ -105,6 +109,22 @@ Done records the current time as completed, and the outcome when one is given. O
 Reopen sets the status to open and removes completed and outcome. Cleared returns the removed values, or null when the item was already open.
 
 Each command holds the write lock and changes only the lines it is about. Comments, unknown fields, quoting and line endings stay as they are. When a field is written in a way that cannot be changed safely, such as a value spanning lines, fail, name the field and save nothing.
+
+## Choosing the folder
+
+Store FOLDER holds the write lock, copies every project and saves the setting only after reading the copies back. It accepts a path relative to the current directory and creates only the last part of it. Files already there with the same content are left alone, so repeating the command is safe. Dotfiles are not copied. Any other file is, readable or not. The old folder never changes.
+
+Exit 2 for a folder that is not a directory, has a missing parent, holds other files, or overlaps the current store or a bound checkout. Exit 1, naming the items, when both folders have a file with different content, and when a project there is incomplete. Change nothing in either case.
+
+When the chosen folder is missing, every command that needs items fails with exit 1 and creates nothing. Store FOLDER then works only if the new folder already has projects.
+
+## Several versions of one item
+
+A sync service can add a second file for an item that two machines changed. Its name is the item ID, then a character that is not a letter or digit, then anything, ending in .md. If the item's own file exists, the project stays readable and every command uses that file. Context, list, projects, review, show, edit, done and reopen warn on stderr with the ref. Without the item's own file, the extra one is malformed.
+
+Resolve numbers the versions from 1, which is the one in use. JSON returns id, ref, project, differs and versions. Differs names the fields that are not the same. Each version has the show fields plus version, file and problem. A version that cannot be read has only version, file and problem. The text output prints only what differs.
+
+With --keep, hold the write lock, replace the item's file with the chosen version byte for byte and remove the others. Return id, ref, status, review_on, kept and dropped, where each dropped entry has file and the full text. Refuse a number that does not exist, and a version that cannot be read. Never choose a version automatically.
 
 ## Listing one project
 
@@ -122,7 +142,7 @@ Without --json both commands print text for a person. The text review lists ever
 
 ## Session-start hook
 
-Read one JSON event on stdin and use its absolute cwd to find the project. Count what context would select, including omitted items. Print {} when unbound or empty, otherwise a fixed sentence with the count. Never print stored text or file names on stdout, write a file or read the transcript.
+Read one JSON event on stdin and use its absolute cwd to find the project. Count what context would select, including omitted items. Print {} when unbound or empty, otherwise fixed text with the count. If an item has several versions, add a fixed sentence about it, even when nothing is due. Never print stored text or file names on stdout, write a file or read the transcript.
 
 When the items of a project cannot be read, print a fixed sentence asking the agent to run context, put the details on stderr and exit 0. Exit 1 for an invalid event or after two seconds. Never exit 2 for an event, because clients can read it as a request to block.
 

@@ -8,6 +8,7 @@ use crate::error::{Error, Result};
 pub struct Env {
     pub home: PathBuf,
     pub config_dir: PathBuf,
+    /// Where the items are, unless the config names another folder.
     pub data_dir: PathBuf,
     pub cwd: PathBuf,
     pub now: ZonedDateTime,
