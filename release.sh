@@ -39,14 +39,14 @@ main() {
     fi
     commit=$(git rev-parse --quiet --verify "refs/tags/$tag^{commit}" || git rev-parse HEAD)
 
-    # A new folder every time. Cargo compares file times, and an exported commit
-    # can look older than the last build.
+    # A new folder every time, with files dated now. Cargo compares file times,
+    # and with the commit's own time it would reuse the build of an earlier try.
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     trap 'exit 1' HUP INT TERM
     mkdir "$work/src"
     git archive --output "$work/src.tar" "$commit"
-    tar -xf "$work/src.tar" -C "$work/src"
+    tar -xmf "$work/src.tar" -C "$work/src"
     CARGO_TARGET_DIR="$PWD/target/release-build"
     export CARGO_TARGET_DIR
 
