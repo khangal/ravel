@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ravel: save what your coding agent suggests, decide later</title>
-<meta name="description" content="Ravel keeps the good suggestions from Claude Code and Codex as tasks or ideas, and brings them back when you want them.">
+<title>Ravel: organize your coding tasks and ideas locally</title>
+<meta name="description" content="Ravel keeps your tasks and ideas as plain Markdown files on your computer, sorted by project. Sync them with Dropbox if you like, and let Claude Code and Codex save to them.">
 <meta property="og:title" content="Ravel">
-<meta property="og:description" content="Save what your coding agent suggests. Decide later.">
+<meta property="og:description" content="Organize your tasks and ideas locally, as plain Markdown files. Sync them if you like.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://khangal.github.io/ravel/">
 <meta property="og:image" content="https://khangal.github.io/ravel/preview.png">
@@ -17,44 +17,92 @@
 <script src="demo.js" defer></script>
 </head>
 <body>
+<!-- What the threads carry. The script takes them from here. -->
+<svg class="parts" width="0" height="0" aria-hidden="true">
+  <g id="needle"><path d="M-5 0C-5 -4 3 -4.6 12 -3.8L72 -0.8Q76 0 72 0.8L12 3.8C3 4.6 -5 4 -5 0Z" fill="#fff" stroke="#17233f" stroke-width="1.8" stroke-linejoin="round"/><path d="M0 0H11" stroke="#17233f" stroke-width="2.6" stroke-linecap="round"/></g>
+  <g id="moth">
+    <g class="wings" stroke="#a86d00" stroke-width="1.5" stroke-linejoin="round">
+      <path d="M-3 -2C-12 -15 -27 -17 -27 -8C-25 -2 -12 0 -3 -1Z" fill="#ffdf96"/><path d="M-3 2C-12 15 -27 17 -27 8C-25 2 -12 0 -3 1Z" fill="#ffdf96"/>
+      <path d="M5 -2C11 -20 2 -33 -13 -31C-19 -21 -11 -8 -3 -2Z" fill="#ffcb57"/><path d="M5 2C11 20 2 33 -13 31C-19 21 -11 8 -3 2Z" fill="#ffcb57"/>
+      <circle cx="-6" cy="-21" r="3.8" fill="#fff"/><circle cx="-6" cy="21" r="3.8" fill="#fff"/>
+    </g>
+    <path d="M9 -2Q15 -10 22 -10M9 2Q15 10 22 10" fill="none" stroke="#17233f" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M12 0C12 -5 4 -5 -2 -4C-10 -3 -16 -1 -16 0C-16 1 -10 3 -2 4C4 5 12 5 12 0Z" fill="#17233f"/>
+  </g>
+  <g id="file"><path d="M-10 -13H4L10 -7V13H-10Z" fill="#fff" stroke="#17233f" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 -13V-7H10" fill="none" stroke="#17233f" stroke-width="1.6" stroke-linejoin="round"/><path class="title" d="M-6 -3H4" stroke-width="2.6"/><path d="M-6 3H6M-6 8H3" stroke="#9bacc6" stroke-width="1.8"/></g>
+</svg>
+
 <header class="top">
   <a class="name" href="#top">ravel</a>
-  <a href="https://github.com/khangal/ravel">Source on GitHub</a>
+  <span><a class="motion" href="?motion=off" hidden>Turn animations off</a> <a href="https://github.com/khangal/ravel">Source on GitHub</a></span>
 </header>
 
 <main id="top">
   <section class="hero">
     <div>
-      <h1>Save what your agent suggests. Decide later.</h1>
-      <p>Coding agents like to end their work with a list of things you could do next. Ravel is a small command-line tool that keeps the ones you pick, with the reason, so you can close the session and come back to them when you want.</p>
-      <p class="actions"><a class="button" href="#install">Install Ravel</a> <a href="#pick">See how it works</a></p>
+      <h1>Organize your tasks and ideas locally.</h1>
+      <p>Ravel is a small command-line tool, and every task and idea is just a Markdown file on your computer. There is no account and no server. If you want them on another computer too, put the folder in Dropbox or anything else that syncs files.</p>
+      <p>Claude Code and Codex can use it as well. When they suggest things you could do next, tell them which ones to save, and decide later.</p>
+      <p class="actions"><a class="button" href="#install">Install Ravel</a> <a href="#how">See how it works</a></p>
     </div>
     <div class="tangle" aria-hidden="true"></div>
     <i class="pin slim" data-thread="task" style="top:calc(100% - 1rem)"></i><i class="pin slim" data-thread="idea" style="top:calc(100% - 1rem)"></i>
   </section>
 
-  <section class="scene pick" id="pick">
+  <section class="scene start" id="how">
     <div class="words">
-      <h2>On Wednesday, your agent hands you a list</h2>
-      <p>Most of it is worth keeping, and none of it is urgent. Say which ones to save, in your own words. Then close the session.</p>
+      <h2>Ask what’s next, then pick one</h2>
+      <p>When a session starts, Ravel tells your agent how many tasks are due in this project. Say which one to do by its ref. It doesn’t matter which agent you open, and Ravel never starts the work by itself.</p>
+    </div>
+    <figure class="term">
+      <i class="pin" data-thread="task" style="left:61%;top:0"></i><i class="pin" data-thread="idea" style="left:88%;top:0"></i>
+      <svg class="cat" viewBox="0 0 124 130" aria-hidden="true">
+        <path class="tail" d="M34 122C2 124 -2 96 14 82" fill="none" stroke="#17233f" stroke-width="11" stroke-linecap="round"/>
+        <path d="M60 50C36 54 25 92 25 130H95C95 92 84 54 60 50Z" fill="#17233f"/>
+        <path d="M60 130V106" stroke="#3a4d7c" stroke-width="2" stroke-linecap="round"/>
+        <g fill="#17233f" stroke="#17233f" stroke-width="5" stroke-linejoin="round"><path d="M37 34L35 9L54 21Z"/><path d="M83 34L85 9L66 21Z"/></g>
+        <ellipse cx="60" cy="40" rx="28" ry="23.5" fill="#17233f"/>
+        <path d="M39 27L38.5 16L47 21.5Z" fill="#ff9ca8"/><path d="M81 27L81.5 16L73 21.5Z" fill="#ff9ca8"/>
+        <ellipse cx="48.5" cy="39" rx="7.5" ry="8" fill="#ffcb57"/><ellipse cx="71.5" cy="39" rx="7.5" ry="8" fill="#ffcb57"/>
+        <g class="pupils" fill="#17233f"><ellipse cx="48.5" cy="39" rx="3" ry="6"/><ellipse cx="71.5" cy="39" rx="3" ry="6"/></g>
+        <path d="M57 49H63L60 52.5Z" fill="#ff9ca8"/>
+        <path d="M34 47L18 44M34 51L19 53M86 47L102 44M86 51L101 53" stroke="#5c7096" stroke-width="1.3" stroke-linecap="round"/>
+        <path d="M42 62Q60 72 78 62" fill="none" stroke="#d02540" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="70" r="4.5" fill="#e09a00"/>
+        <path class="paw" d="M84 96Q94 104 92 122" fill="none" stroke="#17233f" stroke-width="15" stroke-linecap="round"/>
+      </svg>
+      <figcaption>Claude Code in ~/projects/pixie, on Wednesday morning</figcaption>
+      <div class="screen">
+        <p class="ask"><span class="type">Morning, what's next here?</span></p>
+        <p class="say gap">Two tasks are due in Ravel:</p>
+        <p class="out ref"><b class="t">PIXIE-DH87</b>  Cache the thumbnails</p>
+        <p class="out ref"><b class="t">PIXIE-V8HQ</b>  Fix uploads on phones</p>
+        <p class="ask gap"><span class="type">Do PIXIE-DH87</span></p>
+        <p class="say gap">Thumbnails are cached now, and the gallery opens in 0.4 seconds instead of 3. I closed PIXIE-DH87.</p>
+      </div>
+      <i class="pin" data-thread="task" style="left:40%;top:100%"></i><i class="pin" data-thread="idea" style="left:72%;top:100%"></i>
+    </figure>
+  </section>
+
+  <section class="scene pick">
+    <div class="words">
+      <h2>When it’s done, your agent has suggestions</h2>
+      <p>Most of them are worth keeping, and none of them is urgent. Say which ones to save, in your own words. Then close the session.</p>
     </div>
     <figure class="term">
       <i class="pin" data-thread="task" style="left:22%;top:0"></i><i class="pin" data-thread="idea" style="left:74%;top:0"></i>
-      <figcaption>Claude Code in ~/dev/atlas</figcaption>
+      <figcaption>The same session, a moment later</figcaption>
       <div class="screen">
-        <p class="say">Sign-up works again. While I was in there, I noticed a few more things:</p>
-        <p class="say item gap">1. Cache the thumbnails. Every page load builds them again.</p>
-        <p class="say item">2. Replace the date library. It is no longer maintained.</p>
-        <p class="say item">3. Add a timeout to the mail client. A slow server blocks sign-up.</p>
-        <p class="say item">4. Move image resizing to a worker. Large uploads block the server.</p>
-        <p class="ask gap"><span class="type">Save 1 and 3 in ravel as tasks for Monday, and the rest as ideas.</span></p>
-        <p class="say gap">Saved all four in Ravel.</p>
-        <p class="say gap">Tasks for Monday, January 4</p>
-        <p class="out ref"><b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
-        <p class="out ref"><b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
+        <p class="say">While I was in there, I noticed a few more things:</p>
+        <p class="say item gap">1. Load images as you scroll. The gallery still fetches all of them at once.</p>
+        <p class="say item">2. Move resizing to a worker. Large uploads block the server.</p>
+        <p class="say item">3. Replace the date library. It is no longer maintained.</p>
+        <p class="ask gap"><span class="type">Save 1 in ravel as a task for Monday, and the rest as ideas.</span></p>
+        <p class="say gap">Saved all three in Ravel.</p>
+        <p class="say gap">Task for Monday, January 4</p>
+        <p class="out ref"><b class="t">PIXIE-W7HA</b>  Load images as you scroll</p>
         <p class="say gap">Ideas</p>
-        <p class="out ref"><b class="i">ATLAS-9548</b>  Replace the date library</p>
-        <p class="out ref"><b class="i">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+        <p class="out ref"><b class="i">PIXIE-W4S1</b>  Move resizing to a worker</p>
+        <p class="out ref"><b class="i">PIXIE-JBB0</b>  Replace the date library</p>
       </div>
       <i class="pin" data-thread="task" style="left:22%;top:100%"></i><i class="pin" data-thread="idea" style="left:74%;top:100%"></i>
     </figure>
@@ -70,10 +118,11 @@
           <figcaption>Things you will do</figcaption>
           <div class="screen">
             <p class="cmd"><span class="type">ravel tasks</span></p>
-            <p class="out">2 open in atlas, 0 due on 2026-12-30</p>
+            <p class="out">2 open in pixie, 1 due on 2026-12-30</p>
+            <p class="out gap">Due</p>
+            <p class="out row">2026-12-30  <b class="t">PIXIE-V8HQ</b>  Fix uploads on phones</p>
             <p class="out gap">Upcoming</p>
-            <p class="out row">2027-01-04  <b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
-            <p class="out row">2027-01-04  <b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
+            <p class="out row">2027-01-04  <b class="t">PIXIE-W7HA</b>  Load images as you scroll</p>
           </div>
           <i class="pin" data-thread="task" style="left:45%;top:100%"></i>
         </figure>
@@ -85,9 +134,9 @@
           <figcaption>Things you haven’t decided on</figcaption>
           <div class="screen">
             <p class="cmd"><span class="type">ravel ideas</span></p>
-            <p class="out">2 ideas in atlas</p>
-            <p class="out row gap">2026-12-30  <b class="i">ATLAS-9548</b>  Replace the date library</p>
-            <p class="out row">2026-12-30  <b class="i">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+            <p class="out">2 ideas in pixie</p>
+            <p class="out row gap">2026-12-30  <b class="i">PIXIE-W4S1</b>  Move resizing to a worker</p>
+            <p class="out row">2026-12-30  <b class="i">PIXIE-JBB0</b>  Replace the date library</p>
           </div>
           <i class="pin" data-thread="idea" style="left:66%;top:calc(100% - 2.5rem)"></i>
         </figure>
@@ -98,83 +147,92 @@
 
   <section class="scene monday">
     <div class="words">
-      <h2>On Monday, the tasks come up</h2>
-      <p>It doesn’t matter which agent you open. When a session starts, Ravel tells it how many items are due, and the agent looks them up. Ravel never starts the work by itself.</p>
+      <h2>On Monday, turn an idea into a task</h2>
+      <p>The task you saved for Monday comes up by itself. An idea waits until you pick it. Then it becomes a task, with the same ref and the same notes.</p>
+      <svg class="calendar" viewBox="0 0 150 168" aria-hidden="true">
+        <rect x="2" y="12" width="146" height="152" rx="9" fill="#17233f"/>
+        <g class="leaves">
+          <g class="leaf"><path d="M8 26H142V150a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6Z" fill="#fff" stroke="#b9c8da" stroke-width="1.5"/><text x="75" y="54" class="day">Monday</text><text x="75" y="115" class="date">4</text><text x="75" y="142" class="day">January</text><path class="ring" d="M50 72C70 60 104 66 106 92C108 120 80 126 62 122C40 116 36 84 60 70" fill="none" stroke="#d02540" stroke-width="4" stroke-linecap="round" pathLength="100"/></g>
+          <g class="leaf" opacity="0"><path d="M8 26H142V150a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6Z" fill="#fff" stroke="#b9c8da" stroke-width="1.5"/><text x="75" y="54" class="day">Sunday</text><text x="75" y="115" class="date">3</text><text x="75" y="142" class="day">January</text></g>
+          <g class="leaf" opacity="0"><path d="M8 26H142V150a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6Z" fill="#fff" stroke="#b9c8da" stroke-width="1.5"/><text x="75" y="54" class="day">Saturday</text><text x="75" y="115" class="date">2</text><text x="75" y="142" class="day">January</text></g>
+          <g class="leaf" opacity="0"><path d="M8 26H142V150a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6Z" fill="#fff" stroke="#b9c8da" stroke-width="1.5"/><text x="75" y="54" class="day">Friday</text><text x="75" y="115" class="date">1</text><text x="75" y="142" class="day">January</text></g>
+          <g class="leaf" opacity="0"><path d="M8 26H142V150a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6Z" fill="#fff" stroke="#b9c8da" stroke-width="1.5"/><text x="75" y="54" class="day">Thursday</text><text x="75" y="115" class="date">31</text><text x="75" y="142" class="day">December</text></g>
+          <g class="leaf" opacity="0"><path d="M8 26H142V150a6 6 0 0 1-6 6H14a6 6 0 0 1-6-6Z" fill="#fff" stroke="#b9c8da" stroke-width="1.5"/><text x="75" y="54" class="day">Wednesday</text><text x="75" y="115" class="date">30</text><text x="75" y="142" class="day">December</text></g>
+        </g>
+        <path d="M2 34V21a9 9 0 0 1 9-9H139a9 9 0 0 1 9 9V34Z" fill="#17233f"/>
+        <path d="M42 22V5M108 22V5" stroke="#9bacc6" stroke-width="6" stroke-linecap="round"/>
+      </svg>
     </div>
     <div class="stack">
       <figure class="term">
         <i class="pin" data-thread="task" style="left:12%;top:0"></i><i class="pin" data-thread="idea" style="left:88%;top:0"></i>
-        <figcaption>Codex in ~/dev/atlas, five days later</figcaption>
+        <figcaption>Codex in ~/projects/pixie, five days later</figcaption>
         <div class="screen">
-          <p class="ask"><span class="type">Morning, what's next here?</span></p>
-          <p class="say gap">Two items are due in Ravel:</p>
-          <p class="out ref"><b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
-          <p class="out ref"><b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
-          <p class="ask gap"><span class="type">Do the mail client. And let's do the resizing idea too, once the new server is up.</span></p>
-          <p class="say gap">The mail client now gives up after 5 seconds, and sign-up no longer hangs. I closed ATLAS-TNM4.</p>
-          <p class="say gap">ATLAS-J8N4 is a task now. It waits for the new server.</p>
+          <p class="ask"><span class="type">Make PIXIE-W4S1 a task.</span></p>
+          <p class="say gap">PIXIE-W4S1 is a task now. It has no date, so it comes up in every new session until it is done.</p>
+          <p class="say gap">Two more tasks are due in Ravel today:</p>
+          <p class="out ref"><b class="t">PIXIE-V8HQ</b>  Fix uploads on phones</p>
+          <p class="out ref"><b class="t">PIXIE-W7HA</b>  Load images as you scroll</p>
         </div>
         <i class="pin" data-thread="task" style="left:24%;top:100%"></i>
       </figure>
       <figure class="term">
-        <i class="pin" data-thread="idea" style="left:86%;top:0"></i>
-        <figcaption>What is left</figcaption>
+        <i class="pin perch" data-thread="idea" style="left:86%;top:-2.1rem"></i>
+        <figcaption>What is open now</figcaption>
         <div class="screen">
           <p class="cmd"><span class="type">ravel tasks</span></p>
-          <p class="out">2 open in atlas, 1 due on 2027-01-04</p>
+          <p class="out">3 open in pixie, 3 due on 2027-01-04</p>
           <p class="out gap">Due</p>
-          <p class="out row">2027-01-04  <b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
-          <p class="out gap">Waiting</p>
-          <p class="out row">no date     <b class="t">ATLAS-J8N4</b>  Move image resizing to a worker</p>
-          <p class="out row deep">waiting for the new server</p>
+          <p class="out row">2026-12-30  <b class="t">PIXIE-V8HQ</b>  Fix uploads on phones</p>
+          <p class="out row">2027-01-04  <b class="t">PIXIE-W7HA</b>  Load images as you scroll</p>
+          <p class="out row">any day     <b class="t">PIXIE-W4S1</b>  Move resizing to a worker</p>
           <p class="cmd gap"><span class="type">ravel tasks --done</span></p>
-          <p class="out">1 done in atlas</p>
-          <p class="out row gap">2027-01-04  <b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
-          <p class="out row deep">Gives up after 5 seconds. Sign-up no longer hangs.</p>
+          <p class="out">1 done in pixie</p>
+          <p class="out row gap">2026-12-30  <b class="t">PIXIE-DH87</b>  Cache the thumbnails</p>
+          <p class="out row deep">The gallery opens in 0.4 seconds instead of 3.</p>
         </div>
         <i class="pin" data-thread="task" style="left:8%;top:100%"></i>
       </figure>
-      <p>The idea became a task and kept its name and notes. Finished work stays on file, with how it ended.</p>
+      <p>Finished work stays on file, with how it ended.</p>
     </div>
   </section>
 
   <section class="scene macs">
-    <div class="lead"><h2>The same items on both your Macs</h2>
-    <p>Ravel has no server and no account. Put its folder in Dropbox, or anything else that syncs folders, and run one command on each Mac.</p></div>
+    <div class="lead"><h2>The same items on all your computers</h2>
+    <p>Ravel has no server and no account. Put its folder in Dropbox, or anything else that syncs folders, and run one command on each computer.</p></div>
     <div class="pair">
       <figure class="term">
         <i class="pin" data-thread="task" style="left:24%;top:0"></i>
-        <figcaption>The Mac at work</figcaption>
+        <figcaption>On a Mac</figcaption>
         <div class="screen">
           <p class="cmd"><span class="type">ravel store ~/Dropbox/ravel</span></p>
           <p class="out">Items are now in ~/Dropbox/ravel</p>
-          <p class="out">Copied 4 items.</p>
+          <p class="out">Copied 5 items.</p>
           <p class="out">The old folder ~/.local/share/ravel is unchanged and no longer used.</p>
           <p class="out">On another machine, let the folder sync first, then run ravel store there.</p>
         </div>
-        <i class="pin" data-thread="task" style="left:50%;top:100%"></i>
+        <i class="pin" data-thread="task" data-files style="left:50%;top:100%"></i>
       </figure>
       <figure class="term">
-        <figcaption>The Mac at home, once Dropbox has synced</figcaption>
+        <figcaption>On Linux, once Dropbox has synced</figcaption>
         <div class="screen">
           <p class="cmd"><span class="type">ravel store ~/Dropbox/ravel</span></p>
           <p class="out">Items are now in ~/Dropbox/ravel</p>
           <p class="more">[…]</p>
-          <p class="cmd gap"><span class="type">cd ~/dev/atlas &amp;&amp; ravel init atlas</span></p>
-          <p class="out">Using existing project atlas for /Users/you/dev/atlas</p>
+          <p class="cmd gap"><span class="type">cd ~/projects/pixie &amp;&amp; ravel init pixie</span></p>
+          <p class="out">Using existing project pixie for /home/you/projects/pixie</p>
           <p class="cmd gap"><span class="type">ravel tasks</span></p>
-          <p class="out">2 open in atlas, 1 due on 2027-01-04</p>
+          <p class="out">3 open in pixie, 3 due on 2027-01-04</p>
           <p class="out gap">Due</p>
-          <p class="out row">2027-01-04  <b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
-          <p class="out gap">Waiting</p>
-          <p class="out row">no date     <b class="t">ATLAS-J8N4</b>  Move image resizing to a worker</p>
-          <p class="out row deep">waiting for the new server</p>
+          <p class="out row">2026-12-30  <b class="t">PIXIE-V8HQ</b>  Fix uploads on phones</p>
+          <p class="out row">2027-01-04  <b class="t">PIXIE-W7HA</b>  Load images as you scroll</p>
+          <p class="out row">any day     <b class="t">PIXIE-W4S1</b>  Move resizing to a worker</p>
         </div>
       </figure>
     </div>
     <div class="hang">
-      <p class="tag"><i class="pin" data-thread="task" data-to="right" style="left:50%;top:0.7rem"></i>~/Dropbox/ravel</p>
-      <i class="pin wide" data-thread="task" data-to="up" style="left:68%;top:-3.5rem"></i><i class="pin wide" data-thread="task" style="left:83%;top:-3.5rem"></i>
+      <p class="tag"><i class="pin" data-thread="task" data-to="right" data-files style="left:50%;top:0.7rem"></i>~/Dropbox/ravel</p>
+      <i class="pin wide" data-thread="task" data-to="up" data-files style="left:68%;top:-3.5rem"></i><i class="pin wide" data-thread="task" style="left:83%;top:-3.5rem"></i>
       <p>One plain Markdown file per item. Open, search or back up the folder like any other.</p>
     </div>
   </section>
@@ -182,29 +240,46 @@
   <section class="scene back">
     <div class="words">
       <h2>Weeks later, find out why</h2>
-      <p>A title alone won’t mean much by then. Each item keeps its reason and remembers the conversation it was saved from. On the Mac where that took place, you can open it again and carry on.</p>
+      <p>A title alone won’t mean much by then. Each item keeps its reason and remembers the conversation it was saved from. On the computer where that took place, you can open it again and carry on.</p>
     </div>
     <figure class="term">
       <i class="pin" data-thread="task" style="left:72%;top:0"></i>
-      <figcaption>The Mac at work</figcaption>
+      <svg class="nap" viewBox="0 0 160 74" aria-hidden="true">
+        <text class="z" x="62" y="10">Z</text><text class="z" x="62" y="10">z</text><text class="z" x="62" y="10">Z</text><text class="z" x="62" y="10">z</text>
+        <path class="breath" d="M26 74C14 34 62 10 98 14C134 18 152 46 150 74Z" fill="#17233f"/>
+        <g fill="#17233f" stroke="#17233f" stroke-width="5" stroke-linejoin="round"><path d="M16 46L12 24L31 33Z"/><path d="M46 34L60 21L62 43Z"/></g>
+        <ellipse cx="39" cy="53" rx="29" ry="22" fill="#17233f" stroke="#3a4d7c" stroke-width="2"/>
+        <path d="M18 38L15.5 29L25 34Z" fill="#ff9ca8"/><path d="M50 34L57.5 27L58.5 38Z" fill="#ff9ca8"/>
+        <path d="M20 53q6 5 12 0M44 53q6 5 12 0" fill="none" stroke="#ffcb57" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M35.5 60H41.5L38.5 63Z" fill="#ff9ca8"/>
+        <path d="M144 62C124 76 98 70 76 68" fill="none" stroke="#3a4d7c" stroke-width="14" stroke-linecap="round"/>
+        <path d="M144 62C124 76 98 70 76 68" fill="none" stroke="#17233f" stroke-width="10.5" stroke-linecap="round"/>
+      </svg>
+      <figcaption>Back on the Mac</figcaption>
       <div class="screen">
-        <p class="cmd"><span class="type">ravel show ATLAS-J8N4</span></p>
-        <p class="out ref"><b class="t">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+        <p class="cmd"><span class="type">ravel show PIXIE-W4S1</span></p>
+        <p class="out ref"><b class="t">PIXIE-W4S1</b>  Move resizing to a worker</p>
         <p class="out row gap">kind        task</p>
         <p class="out row">status      open</p>
-        <p class="out row">waiting_on  the new server</p>
         <p class="out row">session     claude 7c1f0a52-3d84-4b6e-9a17-52e08c4d9b31</p>
         <p class="out gap">Large uploads block the web server while they are resized.</p>
         <p class="more gap">[…]</p>
-        <p class="cmd gap"><span class="type">ravel resume ATLAS-J8N4</span></p>
-        <p class="out">Reopening the Claude Code conversation in ~/dev/atlas</p>
+        <p class="cmd gap"><span class="type">ravel resume PIXIE-W4S1</span></p>
+        <p class="out">Reopening the Claude Code conversation in ~/projects/pixie</p>
       </div>
       <i class="pin" data-thread="task" style="left:16%;top:100%"></i>
     </figure>
   </section>
 
   <section class="install" id="install">
-    <i class="pin" data-thread="task" data-to="right" data-loops="3" style="left:62%;top:0"></i>
+    <div class="spool" aria-hidden="true">
+      <i class="pin" data-thread="task" data-to="right" style="left:42%;top:52%"></i>
+      <svg viewBox="0 0 110 124">
+        <rect x="27" y="14" width="56" height="96" fill="#8a9bb8"/>
+        <g class="wound"><path d="M24.0 25.5L86.0 20.5"/><path d="M23.2 33.9L86.8 28.9"/><path d="M22.4 42.3L87.6 37.3"/><path d="M21.6 50.7L88.4 45.7"/><path d="M20.8 59.1L89.2 54.1"/><path d="M20.8 67.5L89.2 62.5"/><path d="M21.6 75.9L88.4 70.9"/><path d="M22.4 84.3L87.6 79.3"/><path d="M23.2 92.7L86.8 87.7"/><path d="M24.0 101.1L86.0 96.1"/></g>
+        <rect x="8" y="2" width="94" height="15" rx="5" fill="#17233f"/><rect x="8" y="107" width="94" height="15" rx="5" fill="#17233f"/>
+      </svg>
+    </div>
     <h2>Install Ravel</h2>
     <ol>
       <li>
@@ -217,13 +292,18 @@
       </li>
       <li>
         <p>Link a project, in its folder.</p>
-        <pre><code>ravel init atlas</code></pre>
+        <pre><code>ravel init pixie</code></pre>
       </li>
     </ol>
     <p>In Codex, run <code>/hooks</code> once and trust the new hook. Then name Ravel when you want something kept: “save 2 in ravel as an idea”. Agents leave it alone otherwise.</p>
     <p>On an Intel Mac or Linux, install it with Rust instead:</p>
     <pre><code>cargo install --locked --git https://github.com/khangal/ravel</code></pre>
-    <p>If you change your mind, one command <a href="https://github.com/khangal/ravel#uninstall">removes Ravel</a> and leaves your tasks and ideas where they are.</p>
+  </section>
+
+  <section class="install" id="uninstall">
+    <h2>Uninstall Ravel</h2>
+    <p>This removes the program and takes it out of Claude Code and Codex. Your tasks and ideas stay where they are.</p>
+    <pre><code>curl -fsSL https://raw.githubusercontent.com/khangal/ravel/main/uninstall.sh | sh</code></pre>
   </section>
 </main>
 

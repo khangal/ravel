@@ -1,8 +1,17 @@
-// Two things: terminals that type themselves, and the thread between them.
+// Terminals that type themselves, and two threads that follow you down the page.
 // Without this script the page is complete, only still.
 "use strict";
 
-const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Animations are on for everyone. Someone who asked their computer for less
+// motion gets a link to a still page.
+const still = new URLSearchParams(location.search).get("motion") === "off";
+document.documentElement.classList.toggle("still", still);
+if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const link = document.querySelector(".motion");
+  link.hidden = false;
+  link.href = still ? location.pathname : "?motion=off";
+  link.textContent = still ? "Turn animations on" : "Turn animations off";
+}
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // ---- Terminals ----
@@ -81,7 +90,7 @@ class Scene {
 
 const scenes = [...document.querySelectorAll(".scene")].map((root) => new Scene(root));
 
-// With reduced motion, everything is there from the start and Play is a choice.
+// On the still page, everything is there from the start and Play is a choice.
 if (!still) {
   const seen = new IntersectionObserver(
     (entries) => {
@@ -124,7 +133,7 @@ for (const block of document.querySelectorAll("pre")) {
   block.append(button);
 }
 
-// ---- The thread ----
+// ---- The threads ----
 
 const NS = "http://www.w3.org/2000/svg";
 const COLORS = {
@@ -133,6 +142,11 @@ const COLORS = {
 };
 const CLOTH = "#d5e1ee";
 const DIRECTIONS = { right: [1, 0], left: [-1, 0], up: [0, -1] };
+// Points in one piece of the ball. Each has a gap around it, so it crosses itself.
+const PIECE = 7;
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const clamp = (n) => Math.min(1, Math.max(0, n));
 
 const svg = document.createElementNS(NS, "svg");
 svg.id = "threads";
@@ -192,87 +206,236 @@ function coil(at, loops, points) {
   return last;
 }
 
-function draw(points, [color, shade], cased) {
-  const add = (d, stroke, width, dash) => {
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", d);
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", stroke);
-    path.setAttribute("stroke-width", width);
-    path.setAttribute("stroke-linejoin", "round");
-    path.setAttribute("stroke-linecap", dash ? "butt" : "round");
-    if (dash) path.setAttribute("stroke-dasharray", dash);
-    svg.append(path);
-  };
-  const line = (some) => "M" + some.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L");
-  // In short pieces, each with a gap around it, so that it crosses itself.
-  const step = cased ? 7 : points.length;
-  for (let n = 0; n < points.length - 1; n += step) {
-    const piece = points.slice(n, n + step + 1);
-    if (cased) add(line(piece.slice(1, -1)), CLOTH, 9);
-    add(line(piece), color, 4.5);
-    add(line(piece), shade, 4.5, "1.2 4.8");
+const line = (points) => (points.length > 1 ? "M" + points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L") : "");
+
+function stroke(color, width, dash) {
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", color);
+  path.setAttribute("stroke-width", width);
+  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("stroke-linecap", dash ? "butt" : "round");
+  if (dash) path.setAttribute("stroke-dasharray", dash);
+  svg.append(path);
+  return path;
+}
+
+/** One thread: its half of the ball, and its way down the page. */
+class Thread {
+  constructor(name, ball, box, narrow) {
+    Object.assign(this, { name, ball, box });
+    const [color, shade] = COLORS[name];
+    this.out = { x: box.x + box.w * ball.foot, y: box.y + box.h, dx: 0, dy: 1 };
+    this.pieces = Array.from({ length: Math.ceil(520 / PIECE) }, () => [
+      stroke(CLOTH, 9),
+      stroke(color, 4.5),
+      stroke(shade, 4.5, "1.2 4.8"),
+    ]);
+    this.wind(0);
+
+    this.points = [[this.out.x, this.out.y]];
+    this.files = [];
+    let at = this.out;
+    for (const pin of document.querySelectorAll(`.pin[data-thread="${name}"]`)) {
+      if (!pin.getClientRects().length) continue;
+      const [dx, dy] = (!narrow && DIRECTIONS[pin.dataset.to]) || [0, 1];
+      const to = { ...where(pin), dx, dy };
+      join(at, to, this.points);
+      if ("files" in pin.dataset) this.files.push(this.points.length - 1);
+      const loops = narrow ? 0 : +pin.dataset.loops || 0;
+      at = loops ? coil(to, loops, this.points) : to;
+    }
+    // How far down you must be for the thread to reach each point. Going
+    // sideways or up takes some scrolling too, so that it never jumps.
+    this.gate = [this.out.y];
+    for (let n = 1; n < this.points.length; n++) {
+      const [[ax, ay], [bx, by]] = [this.points[n - 1], this.points[n]];
+      this.gate.push(Math.max(this.gate[n - 1] + Math.hypot(bx - ax, by - ay) * 0.22, by));
+    }
+    this.runs = [];
+    for (let from = 0; from < this.points.length - 1; from += 40) {
+      this.runs.push({ from, to: Math.min(from + 40, this.points.length - 1), paths: [stroke(color, 4.5), stroke(shade, 4.5, "1.2 4.8")] });
+    }
+  }
+
+  /** The ball turns over and gets smaller while the thread is pulled from it. */
+  wind(pulled) {
+    if (this.pulled === pulled) return;
+    this.pulled = pulled;
+    const points = tangle(this.box, this.ball.phase + pulled * 1.9, this.ball.turns);
+    const [[ax, ay], [bx, by]] = points.slice(-2);
+    const speed = Math.hypot(bx - ax, by - ay);
+    join({ x: bx, y: by, dx: (bx - ax) / speed, dy: (by - ay) / speed }, this.out, points);
+    const gone = pulled * 330;
+    this.pieces.forEach((paths, n) => {
+      const from = n * PIECE;
+      const piece = from < gone ? [] : points.slice(from, from + PIECE + 1);
+      paths[0].setAttribute("d", line(piece.slice(1, -1)));
+      paths[1].setAttribute("d", line(piece));
+      paths[2].setAttribute("d", line(piece));
+    });
+  }
+
+  /** The place at a point of the thread, given as a number with a fraction. */
+  at(n) {
+    const from = Math.min(Math.max(0, Math.floor(n)), this.points.length - 2);
+    const part = clamp(n - from);
+    const [[ax, ay], [bx, by]] = [this.points[from], this.points[from + 1]];
+    return [ax + (bx - ax) * part, ay + (by - ay) * part];
+  }
+
+  /** Draw the thread as far as it gets when you are this far down. */
+  reach(down) {
+    const last = this.points.length - 1;
+    let [low, high] = [0, last];
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (this.gate[middle] <= down) low = middle;
+      else high = middle - 1;
+    }
+    this.tip = low === last ? last : low + clamp((down - this.gate[low]) / (this.gate[low + 1] - this.gate[low]));
+    const end = this.at(this.tip);
+    for (const run of this.runs) {
+      const state = this.tip >= run.to ? "all" : this.tip <= run.from ? "none" : this.tip;
+      if (run.state === state) continue;
+      run.state = state;
+      const some = state === "all" ? this.points.slice(run.from, run.to + 1) : state === "none" ? [] : [...this.points.slice(run.from, Math.floor(this.tip) + 1), end];
+      for (const path of run.paths) path.setAttribute("d", line(some));
+    }
+    const [bx, by] = this.at(this.tip - 1.2);
+    const [cx, cy] = this.at(this.tip + 1.2);
+    this.end = { x: end[0], y: end[1], angle: (Math.atan2(cy - by, cx - bx) * 180) / Math.PI };
   }
 }
+
+// ---- What the threads carry, and what they pass ----
+
+const take = (id) => $(`#${id}`).cloneNode(true);
+const place = (el, { x, y, angle = 0 }, size = 1) => el.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${angle.toFixed(1)}) scale(${size})`);
+
+const [needle, moth] = [take("needle"), take("moth")];
+// The five items that the page copies to Dropbox: one of them is still an idea.
+const files = ["task", "task", "task", "idea", "task"].map((kind) => {
+  const file = take("file");
+  $(".title", file).setAttribute("stroke", COLORS[kind][0]);
+  return file;
+});
+const cat = $(".cat");
+const leaves = [...document.querySelectorAll(".leaf")].reverse();
+const windings = [...document.querySelectorAll(".wound path")];
+let threads = [];
+let spots = {};
 
 function weave() {
   svg.replaceChildren();
-  const [width, height] = [document.body.clientWidth, document.body.scrollHeight];
-  svg.setAttribute("width", width);
-  svg.setAttribute("height", height);
+  svg.setAttribute("width", document.body.clientWidth);
+  svg.setAttribute("height", document.body.scrollHeight);
   const narrow = matchMedia("(max-width: 58rem)").matches;
-  const box = where(document.querySelector(".tangle"));
+  const box = where($(".tangle"));
+  threads = [];
   // Not laid out yet. The next change of size comes back here.
   if (!box.w || !box.h) return;
-
-  const strands = [
-    { name: "idea", phase: 0.9, turns: 5.4, foot: 0.72 },
-    { name: "task", phase: 3.6, turns: -6.6, foot: 0.4 },
+  threads = [
+    new Thread("idea", { phase: 0.9, turns: 5.4, foot: 0.72 }, box, narrow),
+    new Thread("task", { phase: 3.6, turns: -6.6, foot: 0.4 }, box, narrow),
   ];
-  for (const { name, phase, turns, foot } of strands) {
-    const pins = [...document.querySelectorAll(`.pin[data-thread="${name}"]`)]
-      .filter((pin) => pin.getClientRects().length)
-      .map((pin) => {
-        const [dx, dy] = (!narrow && DIRECTIONS[pin.dataset.to]) || [0, 1];
-        const { x, y } = where(pin);
-        return { x, y, dx, dy, loops: narrow ? 0 : +pin.dataset.loops || 0 };
-      });
-    const scribble = tangle(box, phase, turns);
-    const [[ax, ay], [bx, by]] = scribble.slice(-2);
-    const speed = Math.hypot(bx - ax, by - ay);
-    const loose = { x: bx, y: by, dx: (bx - ax) / speed, dy: (by - ay) / speed };
-    const out = { x: box.x + box.w * foot, y: box.y + box.h, dx: 0, dy: 1 };
-    join(loose, out, scribble);
-    draw(scribble, COLORS[name], true);
-
-    const points = [[out.x, out.y]];
-    let at = out;
-    for (const pin of pins) {
-      join(at, pin, points);
-      at = pin.loops ? coil(pin, pin.loops, points) : pin;
-    }
-    draw(points, COLORS[name], false);
-  }
+  svg.append(...files, moth, needle);
+  const monday = where($(".monday"));
+  const calendar = $(".calendar");
+  spots = {
+    small: narrow ? 0.62 : 1,
+    out: box.y + box.h,
+    cat: where(cat),
+    // It may be stuck to the window now, so count from its text column.
+    calendar: monday.y + where(calendar).y - where(calendar.parentElement).y + (narrow ? 0 : 80),
+    spool: where($(".spool")).y,
+  };
 }
 
-// It is pulled down the page as you scroll.
-function pull() {
-  if (still) return;
-  const end = document.body.scrollHeight;
-  const reached = scrollY + innerHeight * 0.85;
-  const cut = scrollY + innerHeight > end - 80 ? 0 : Math.max(0, end - reached);
-  svg.style.clipPath = `inset(0 0 ${cut}px 0)`;
+function pose(y) {
+  if (!threads.length) return;
+  const [idea, task] = threads;
+  const high = innerHeight;
+  const atEnd = still || y >= document.body.scrollHeight - high - 2;
+  // The threads end at about two thirds of the window, and at the ball at first.
+  const early = Math.max(0, high * 0.68 - spots.out) * Math.max(0, 1 - y / 500);
+  const down = atEnd ? Infinity : y + high * 0.68 - early;
+  for (const thread of threads) {
+    if (y < spots.out + 100 || !thread.pulled) thread.wind(still ? 0 : clamp(y / spots.out));
+    thread.reach(down);
+  }
+
+  place(needle, task.end, spots.small);
+  // The wings beat with the way it has come, so it rests when you do.
+  const landed = idea.tip >= idea.points.length - 1;
+  place(moth, landed ? { ...idea.end, angle: -90 } : idea.end, spots.small);
+  $(".wings", moth).setAttribute("transform", `scale(1 ${landed ? 1 : (0.68 + 0.32 * Math.cos(idea.tip * 0.9)).toFixed(2)})`);
+
+  // Item files follow the needle from one computer through the folder to the other.
+  const [first, last] = [task.files[0], task.files.at(-1)];
+  files.forEach((file, n) => {
+    const spot = task.tip - 9 - n * 7;
+    file.style.display = spot > first && spot < last ? "" : "none";
+    if (file.style.display) return;
+    const [x, top] = task.at(spot);
+    place(file, { x, y: top, angle: 8 * Math.sin(spot * 0.5) }, spots.small);
+  });
+
+  // The cat watches the needle and reaches for it.
+  const head = { x: spots.cat.x + spots.cat.w * 0.48, y: spots.cat.y + spots.cat.h * 0.3 };
+  const [far, tall] = [task.end.x - head.x, task.end.y - head.y];
+  const away = Math.hypot(far, tall) || 1;
+  $(".pupils", cat).setAttribute("transform", `translate(${((far / away) * 3.4).toFixed(1)} ${((tall / away) * 2.4).toFixed(1)})`);
+  const lift = still ? 0 : clamp(1.7 - away / 130);
+  const swat = lift * (1 + 0.16 * Math.sin(y / 13));
+  $(".paw", cat).setAttribute("d", `M84 96Q${94 + 10 * swat} ${104 - 12 * swat} ${92 + 22 * swat} ${122 - 46 * swat}`);
+  const sway = still ? 0 : 9 * Math.sin(y / 60);
+  $(".tail", cat).setAttribute("d", `M34 122C2 124 ${-2 - sway} 96 ${14 + sway} ${82 + Math.abs(sway) / 3}`);
+
+  // From Wednesday to Monday, a leaf at a time.
+  const days = still ? 5 : clamp((y + high * 0.92 - spots.calendar) / (high * 0.5)) * 5.6;
+  leaves.forEach((leaf, n) => {
+    const torn = n === leaves.length - 1 ? 0 : clamp(days - n);
+    leaf.setAttribute("opacity", torn < 1 ? (1 - torn ** 3).toFixed(2) : 0);
+    leaf.setAttribute("transform", `translate(${(n % 2 ? -1 : 1) * 46 * torn ** 2} ${120 * torn ** 2}) rotate(${(n % 2 ? 1 : -1) * 34 * torn} 75 26)`);
+  });
+  $(".ring").setAttribute("stroke-dashoffset", still ? 0 : 100 - 100 * clamp((days - 5) / 0.6));
+
+  // At the end, what was a tangle is on a spool.
+  const wound = atEnd ? 1 : clamp((down - spots.spool + 40) / 170);
+  windings.forEach((path, n) => (path.style.opacity = wound * windings.length > n ? 1 : 0));
+}
+
+// Everything trails the scrolling a little, and stops when it has caught up.
+let shown = null;
+let before = 0;
+let moving = false;
+function follow(now) {
+  const step = Math.min(now - before, 50);
+  before = now;
+  shown += (scrollY - shown) * (1 - Math.exp(-step / 110));
+  moving = Math.abs(scrollY - shown) > 0.4;
+  if (!moving) shown = scrollY;
+  pose(shown);
+  if (moving) requestAnimationFrame(follow);
+}
+function scrolled() {
+  if (still || moving) return;
+  moving = true;
+  before = performance.now();
+  requestAnimationFrame(follow);
 }
 
 let drawnFor = "";
 function redraw() {
-  const size = `${document.body.clientWidth} ${document.body.scrollHeight}`;
-  if (size !== drawnFor) {
-    drawnFor = size;
-    weave();
-  }
-  pull();
+  const size = `${document.body.clientWidth} ${document.body.scrollHeight} ${innerHeight}`;
+  if (size === drawnFor) return;
+  drawnFor = size;
+  shown ??= scrollY;
+  weave();
+  pose(shown);
 }
 document.fonts.ready.then(redraw);
 new ResizeObserver(redraw).observe(document.body);
-addEventListener("scroll", () => requestAnimationFrame(pull), { passive: true });
+addEventListener("resize", redraw);
+addEventListener("scroll", scrolled, { passive: true });
