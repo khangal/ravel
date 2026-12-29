@@ -2,13 +2,13 @@
 
 Remember the work you defer during a coding session. Bring it back when you return to the project, even if you switch agents or machines.
 
-**Milestone 1 works** · init, capture, context, show and done are built and tested. The [session-start hook](integrations/README.md) works with Claude Code and still needs testing with Codex. The cross-project views, projects and review, are built. So are search and sharing items between machines through a folder such as Dropbox. The unassigned inbox is not.
+**Milestone 1 works** · init, capture, context, show and done are built and tested. `ravel setup` connects it to [Claude Code and Codex](integrations/README.md). The cross-project views, projects and review, are built. So are search and sharing items between machines through a folder such as Dropbox. The unassigned inbox is not.
 
 ## The first workflow
 
 | When | What happens |
 | --- | --- |
-| Monday, after a deploy | You tell Claude Code, “Keep blue for rollback. In two days check the error rate before removing it.” |
+| Monday, after a deploy | You tell Claude Code, “Save in ravel: keep blue for rollback, and in two days check the error rate before removing it.” |
 | Same turn | Claude saves one follow-up, including the rollback reason and verification step, and confirms the date. You can close the session immediately. |
 | Tuesday | The follow-up stays out of the briefing. It remains searchable. |
 | Wednesday or your next visit | Codex opens the same project and says, “Blue is still the rollback target. Check the error rate before deciding whether to remove it.” |
@@ -25,6 +25,24 @@ curl -fsSL https://raw.githubusercontent.com/khangal/ravel/main/install.sh | sh
 ```
 
 This puts the latest release in ~/.local/bin. Run it again to update. Set RAVEL_INSTALL_DIR to choose another directory. On an Intel Mac or Linux, install with Rust: `cargo install --locked --git https://github.com/khangal/ravel`.
+
+## Connect your agent
+
+```sh
+ravel setup
+```
+
+This shows what it will change and asks first. It installs a skill, which tells Claude Code and Codex how to use Ravel, and a hook, which reminds a new session of due items:
+
+| Location | What it is |
+| --- | --- |
+| ~/.agents/skills/ravel/SKILL.md | The skill, read by Codex |
+| ~/.claude/skills/ravel | A link to it for Claude Code |
+| ~/.claude/settings.json, ~/.codex/hooks.json | The reminder, added to your own settings |
+
+Agents use Ravel only when you name it: “remember this in ravel”, “what is due in ravel”, or a ref like ATLAS-K7Q2. A plain “remember this” has nothing to do with Ravel. Your CLAUDE.md and AGENTS.md are never touched.
+
+In Codex, run `/hooks` once and trust the new hook. `ravel setup --remove` undoes everything.
 
 ## Try it
 
@@ -57,10 +75,10 @@ ravel review --all    # everything due, grouped by project
 
 ### Work that waits
 
-Often you don't know the day, only what has to happen first. Say “after the 2.4 deploy, check the retries” and the agent saves that condition instead of guessing a date. The item stays out of your way under Waiting in `ravel list`.
+Often you don't know the day, only what has to happen first. Say “save in ravel: after the 2.4 deploy, check the retries” and the agent saves that condition instead of guessing a date. The item stays out of your way under Waiting in `ravel list`.
 
 - If it waits for another item, such as ATLAS-K7Q2, it comes back by itself when that one is done.
-- For a deploy or a person, tell your agent when it has happened. You can also give a day to check again.
+- For a deploy or a person, say when it has happened, as in “2.4 is out, update ravel”. You can also give a day to check again.
 
 ## Use it on two machines
 

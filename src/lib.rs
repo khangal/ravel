@@ -16,6 +16,7 @@ mod record;
 mod reference;
 mod rewrite;
 mod search;
+mod setup;
 mod store;
 mod text;
 mod waiting;
@@ -96,6 +97,11 @@ const STORE_HELP: &str = "\
 Use a folder that Dropbox or a similar service syncs to share items between
 machines. Run the same command on each machine, one after the other, once the
 folder has synced. The old folder is copied, never changed.";
+
+const SETUP_HELP: &str = "\
+Installs a skill that tells the agents how to use Ravel when you name it, and a
+hook that reminds a new session of due items. Your other settings stay as they
+are. Run it once per machine. Repeating it is safe.";
 
 /// Remember deferred work and bring it back in the next session.
 #[derive(Parser)]
@@ -220,6 +226,19 @@ enum Command {
         /// The new folder, such as ~/Dropbox/ravel
         folder: Option<PathBuf>,
     },
+    /// Connect Ravel to Claude Code and Codex, printing every file it touches
+    #[command(after_help = SETUP_HELP)]
+    Setup {
+        /// Take out everything that setup added
+        #[arg(long)]
+        remove: bool,
+        /// Go ahead without asking
+        #[arg(short, long)]
+        yes: bool,
+        /// Only update the skill, if it is installed. The installer runs this
+        #[arg(long, conflicts_with_all = ["remove", "yes"])]
+        refresh: bool,
+    },
     /// Answer a coding agent's hook event from stdin
     Hook {
         #[command(subcommand)]
@@ -264,11 +283,15 @@ pub fn run(
         }
     };
     let mut warnings = Vec::new();
-    let result = env().and_then(|env| execute(command, &env, stdin, &mut warnings));
+    let result = env().and_then(|env| execute(command, &env, stdin, stdout, &mut warnings));
     for warning in warnings {
         let _ = writeln!(stderr, "ravel: warning: {warning}");
     }
     let result = result.and_then(|output| {
+        // Setup has already printed each step as it happened.
+        if output.is_empty() {
+            return Ok(());
+        }
         writeln!(stdout, "{}", output.trim_end())
             .and_then(|()| stdout.flush())
             .map_err(|e| Error::storage(format!("cannot write output: {e}")))
@@ -286,6 +309,7 @@ fn execute(
     command: Command,
     env: &Env,
     stdin: &mut dyn Read,
+    stdout: &mut dyn Write,
     warnings: &mut Vec<String>,
 ) -> Result<String> {
     let output = match command {
@@ -339,6 +363,18 @@ fn execute(
         Command::Store {
             folder: Some(folder),
         } => return move_store(env, &folder, warnings),
+        Command::Setup {
+            remove,
+            yes,
+            refresh,
+        } => {
+            match (refresh, remove) {
+                (true, _) => setup::refresh(env, stdout)?,
+                (false, true) => setup::remove(env, yes, stdin, stdout)?,
+                (false, false) => setup::install(env, yes, stdin, stdout)?,
+            }
+            return Ok(String::new());
+        }
         Command::Hook {
             event: HookEvent::SessionStart,
         } => session_start(env, stdin, warnings)?,

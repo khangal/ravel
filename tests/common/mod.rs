@@ -142,10 +142,24 @@ impl TestHome {
 
     /// Run the whole command in-process at a chosen moment.
     pub fn ravel_at(&self, now: &str, cwd: &Path, args: &[&str]) -> Output {
+        self.in_process(now, cwd, args, None)
+    }
+
+    /// Run as if a person at a terminal typed `answer`.
+    pub fn ravel_answering(&self, answer: &str, args: &[&str]) -> Output {
+        let now = "2026-12-30T09:00:00+08:00[Asia/Ulaanbaatar]";
+        self.in_process(now, &self.home(), args, Some(answer))
+    }
+
+    fn in_process(&self, now: &str, cwd: &Path, args: &[&str], answer: Option<&str>) -> Output {
         let env = ravel::Env {
             home: self.home(),
             config_dir: self.config(),
             data_dir: self.data(),
+            claude_dir: self.home().join(".claude"),
+            codex_dir: self.home().join(".codex"),
+            program: env!("CARGO_BIN_EXE_ravel").into(),
+            interactive: answer.is_some(),
             cwd: cwd.to_path_buf(),
             now: now.parse().unwrap(),
         };
@@ -154,7 +168,7 @@ impl TestHome {
         let code = ravel::run(
             args,
             || Ok(env),
-            &mut std::io::empty(),
+            &mut answer.unwrap_or_default().as_bytes(),
             &mut stdout,
             &mut stderr,
         );

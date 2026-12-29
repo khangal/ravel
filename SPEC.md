@@ -2,7 +2,7 @@
 
 ## Capture immediately
 
-The agent interprets natural language. Ravel accepts explicit fields and persists them locally before acknowledging success. Saving a follow-up grants no permission to perform it. Date-only reminders use the current machine's local calendar. A reminder is the earliest day to bring something up. It is neither a deadline nor proof that a condition has passed.
+The user names Ravel, as in “remember this in ravel”, and the agent turns the request into fields. Ravel accepts explicit fields and persists them locally before acknowledging success. Saving a follow-up grants no permission to perform it. Date-only reminders use the current machine's local calendar. A reminder is the earliest day to bring something up. It is neither a deadline nor proof that a condition has passed.
 
 ### Intended calls from an agent
 
@@ -81,6 +81,9 @@ Normalize before writing or comparing. Trim the title, next and waiting_on. Conv
 | 1 | show REF --json | Return id, ref, project, kind, title, status, created, completed, outcome, next, waiting_on, review_on, key, source_url and body, scoped to project |
 | 1 | done REF [--outcome TEXT] --json | Close an item idempotently and return id, ref, status, completed and outcome |
 | 2 | hook session-start | Read a SessionStart event and report how many items are due |
+| 2 | setup [--yes] | Install the skill and the hook for the agents on this machine |
+| 2 | setup --remove [--yes] | Take out everything that setup added |
+| 2 | setup --refresh | Update the skill if it is installed, and nothing else |
 | 3 | search WORDS [--json] | Find the items in the project that hold every word, including done items |
 | 3 | search WORDS --all [--json] | The same in every project |
 | 3 | list [--json] | List every open item in the project, due or not |
@@ -160,6 +163,18 @@ Projects and review read every project in the store, from any directory. They ar
 A project that cannot be read, or that is bound here but missing from the store, does not block the others. Name it in unreadable and put the details on stderr.
 
 Without --json both commands print text for a person. The text review lists everything due, grouped by project and without the five-item limit. Replace control characters in stored text before printing it to a terminal.
+
+## Setup
+
+Setup connects the agents whose settings folder exists: ~/.claude or CLAUDE_CONFIG_DIR, and ~/.codex or CODEX_HOME. Fail if there is none. It writes the skill that comes with the binary to ~/.agents/skills/ravel/SKILL.md, links ~/.claude/skills/ravel to that folder unless both agents already share one, and adds the session-start hook to settings.json and hooks.json.
+
+Print every location, and each change as it happens. Ask before the first one. When nobody can answer and --yes is missing, print the plan, change nothing and exit 2. Repeating setup changes nothing that is already right.
+
+Plan everything before writing. Never replace or remove a skill, folder or link that setup did not create, and never rewrite settings that are not valid JSON or have an unexpected form. In either case change nothing at all. Otherwise keep every other setting, their order, the indentation and a symlink from a dotfiles setup. Recognize a Ravel hook that is already there by its command and only correct its path. The hook starts the binary that ran setup.
+
+Remove takes out the same things, and a settings file that is empty without them. Refresh is for the installer, so that the instructions match the binary after an update. It never brings back a hook that the user removed.
+
+The skill is only for requests that name Ravel or use a ref. Setup never touches CLAUDE.md or AGENTS.md.
 
 ## Session-start hook
 

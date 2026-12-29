@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 use jiff::ZonedDateTime;
@@ -10,6 +11,13 @@ pub struct Env {
     pub config_dir: PathBuf,
     /// Where the items are, unless the config names another folder.
     pub data_dir: PathBuf,
+    /// Where each coding agent keeps its settings, present or not.
+    pub claude_dir: PathBuf,
+    pub codex_dir: PathBuf,
+    /// This executable, so an agent's hook can start the same one.
+    pub program: PathBuf,
+    /// Whether a person can answer a question on stdin.
+    pub interactive: bool,
     pub cwd: PathBuf,
     pub now: ZonedDateTime,
 }
@@ -31,6 +39,10 @@ impl Env {
         Ok(Self {
             config_dir: base("XDG_CONFIG_HOME", ".config"),
             data_dir: base("XDG_DATA_HOME", ".local/share"),
+            claude_dir: absolute("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home.join(".claude")),
+            codex_dir: absolute("CODEX_HOME").unwrap_or_else(|| home.join(".codex")),
+            program: std::env::current_exe().unwrap_or_else(|_| "ravel".into()),
+            interactive: std::io::stdin().is_terminal(),
             cwd: std::env::current_dir().map_err(|e| Error::io("open", Path::new("."), &e))?,
             now: ZonedDateTime::now(),
             home,

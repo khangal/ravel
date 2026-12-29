@@ -67,6 +67,13 @@ main() {
         *":$dir:"*) ;;
         *) echo "Add it to your PATH: export PATH=\"$dir:\$PATH\"" ;;
     esac
+
+    # The agents' instructions come with the binary, so update them together.
+    if [ -f "$HOME/.agents/skills/ravel/SKILL.md" ]; then
+        "$dir/ravel" setup --refresh
+    else
+        echo "To use it from Claude Code or Codex, run: ravel setup"
+    fi
 }
 
 main

@@ -498,7 +498,7 @@ fn the_edit_example_given_to_agents_is_accepted() {
     let home = TestHome::new();
     let atlas = home.project("atlas");
     let saved = home.ravel(&atlas, &["capture", "--json"], BLUE).json();
-    let instructions = include_str!("../integrations/agent-instructions.md");
+    let instructions = include_str!("../integrations/skill/SKILL.md");
     let (_, rest) = instructions
         .split_once("ravel edit ATLAS-K7Q2 --json <<'JSON'\n")
         .unwrap();

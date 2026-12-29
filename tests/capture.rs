@@ -224,7 +224,7 @@ fn a_held_lock_fails_instead_of_writing() {
 fn the_examples_given_to_agents_are_accepted() {
     let home = TestHome::new();
     let atlas = home.project("atlas");
-    let instructions = include_str!("../integrations/agent-instructions.md");
+    let instructions = include_str!("../integrations/skill/SKILL.md");
     let examples: Vec<_> = instructions
         .split("ravel capture --json <<'JSON'\n")
         .skip(1)

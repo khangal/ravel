@@ -1,21 +1,19 @@
-# Agent integration plan
+# Agent integration
 
-These are templates. Nothing here is active until you copy it into a client's configuration. Preserve existing instructions and hooks when merging.
+`ravel setup` connects Claude Code and Codex on this machine. It prints every location, asks first and keeps your other settings. `ravel setup --remove` undoes it. Installing ravel alone changes nothing in your agents.
+
+| Part | Claude Code | Codex |
+| --- | --- | --- |
+| Skill | ~/.claude/skills/ravel, a link to the folder on the right | ~/.agents/skills/ravel |
+| Hook | ~/.claude/settings.json | ~/.codex/hooks.json |
+
+The [skill](skill/SKILL.md) holds the instructions. An agent always sees its short description and reads the rest when you name Ravel or use a ref. It comes with the binary, and the installer updates it. For an agent without skills, paste the text into its instructions file.
+
+In Codex, open `/hooks` and trust the new hook. Codex skips it until then, and again after every change to it.
 
 ## Session start
 
-The hook tells a new session how many items are due. It is opt-in and per machine. Installing ravel does not install it.
-
-1. Copy [session-start.example.json](session-start.example.json) and replace the placeholder with the absolute path printed by `command -v ravel`. Use a binary you installed, never one supplied by a repository.
-2. Merge its hooks section into the client's file. Both clients accept the same shape. Keep hooks that are already there.
-
-| Client | One project | Every project |
-| --- | --- | --- |
-| Claude Code | .claude/settings.local.json | ~/.claude/settings.json |
-| Codex | .codex/hooks.json, in a trusted project | ~/.codex/hooks.json |
-
-3. In Codex, open `/hooks` and trust the new hook. Codex skips it until then, and again after every change to it.
-4. Merge [agent-instructions.md](agent-instructions.md) into the project's AGENTS.md or CLAUDE.md. The hook only announces a count. The instructions tell the agent what to do with it.
+The hook tells a new session how many items are due. To add it by hand, for example to a single project, copy [session-start.example.json](session-start.example.json), replace the placeholder with the absolute path printed by `command -v ravel`, and merge it into .claude/settings.local.json, or into .codex/hooks.json in a trusted project. Use a binary you installed, never one supplied by a repository.
 
 The matcher leaves out compaction so a long session is not reminded twice. Check [Claude Code hooks](https://code.claude.com/docs/en/hooks) and [Codex hooks](https://developers.openai.com/codex/hooks/) if a newer version behaves differently.
 
@@ -43,6 +41,8 @@ A hook provides context. It cannot guarantee that an agent displays a reminder, 
 | Claude Code 2.1.358 | Yes | Yes | Yes | Yes |
 | Codex 0.154.0 | Not tested | Not tested | Not tested | Not tested |
 
+Claude Code used the skill for requests that named Ravel and kept a plain “remember this” in its own memory. Codex 0.154.0 finds the installed skill, but no conversation has been tested yet.
+
 ## Capture
 
-Write during the conversational turn when the user defers work. Do not rely on an exit hook to reconstruct intent after termination. The agent decides which explicit requests to preserve. The CLI validates, stores and returns a receipt. No provider credentials are required.
+Write during the conversational turn when the user asks for it. Do not rely on an exit hook to reconstruct intent after termination. The agent decides which explicit requests to preserve. The CLI validates, stores and returns a receipt. No provider credentials are required.
