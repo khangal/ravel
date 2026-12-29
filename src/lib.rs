@@ -1,4 +1,4 @@
-//! Ravel remembers deferred work and brings it back in a later session.
+//! Ravel keeps suggestions and deferred work from coding sessions for later.
 //! See SPEC.md for the command contract.
 
 mod briefing;
@@ -35,12 +35,12 @@ use serde_json::{Value, json};
 use uuid::{NoContext, Uuid};
 
 use briefing::Briefing;
-use change::Edit;
+use change::{Closing, Edit};
 use config::Config;
 use conflict::Conflict;
 use listing::{Closed, Ideas, Listing};
 use overview::Survey;
-use record::{Capture, Item, Status};
+use record::{Capture, Item, Kind, Status};
 use reference::Reference;
 use search::{Found, Query};
 use session::Session;
@@ -55,12 +55,12 @@ const MAX_INPUT: u64 = 1024 * 1024;
 
 const CAPTURE_HELP: &str = r#"Fields (only title is required):
   title       One line
-  kind        follow_up, inbox, reference, decision or idea (default: inbox)
+  kind        task, idea, inbox, reference or decision (default: inbox)
   body        Markdown: the reason, conditions and context
   next        One line: the very next step, if the title does not say it
-  waiting_on  One line: what has to happen first (follow_up only). A ref such
+  waiting_on  One line: what has to happen first (task only). A ref such
               as ATLAS-K7Q2 brings this item back when that one is done
-  review_on   YYYY-MM-DD, the first day to bring it up (follow_up only).
+  review_on   YYYY-MM-DD, the first day to bring it up (task only).
               With waiting_on, the day to check again
   key         Makes a retry of the same request safe
   source_url  A related http or https link
@@ -68,7 +68,7 @@ const CAPTURE_HELP: &str = r#"Fields (only title is required):
 Example:
   ravel capture --json <<'JSON'
   {
-    "kind": "follow_up",
+    "kind": "task",
     "title": "Review blue deployment before removal",
     "body": "Blue is the rollback target. Check error rates first.",
     "review_on": "2026-12-30",
@@ -78,13 +78,13 @@ Example:
 
 const EDIT_HELP: &str = r#"Give only the fields to change. Use null to clear one.
   title       One line
-  kind        follow_up, inbox, reference, decision or idea
+  kind        task, idea, inbox, reference or decision
   body        Replaces the whole text
   append      Adds a paragraph to the end of the text
   next        One line: the very next step
   waiting_on  One line: what has to happen first, or another item's ref
-              (follow_up only)
-  review_on   YYYY-MM-DD, the first day to bring it up (follow_up only)
+              (task only)
+  review_on   YYYY-MM-DD, the first day to bring it up (task only)
   source_url  A related http or https link
   session     The conversation to reopen: claude or codex, then its ID.
               New items get it by themselves
@@ -95,10 +95,14 @@ Example:
   {"review_on": "2027-01-04"}
   JSON"#;
 
+const TASK_HELP: &str = "\
+A task without a date comes up in every new session until it is done. To save
+notes with it, tell your agent to save it in ravel.";
+
 const IDEA_HELP: &str = "\
-An idea is something you have not decided to do. Only this command and search
-show it, and nothing reminds you of it. To decide on one, change its kind to
-follow_up with ravel edit. To drop one, close it with ravel done.";
+Nothing reminds you of an idea. Only ravel ideas and ravel search show it. When
+you decide on it, tell your agent, and it becomes a task with the same ref. To
+decide against it, run ravel drop.";
 
 const SEARCH_HELP: &str = "\
 An item matches when it holds every word, in any order and any case. Closed
@@ -114,7 +118,7 @@ Installs a skill that tells the agents how to use Ravel when you name it, and a
 hook that reminds a new session of due items. Your other settings stay as they
 are. Run it once per machine. Repeating it is safe.";
 
-/// Remember deferred work and bring it back in the next session.
+/// Keep suggestions and deferred work from coding sessions, and decide later.
 #[derive(Parser)]
 #[command(name = "ravel", version)]
 struct Cli {
@@ -124,38 +128,118 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a project if absent and bind the current directory to it
-    Init { slug: String },
-    /// Save one item from a JSON object on stdin
-    #[command(after_help = CAPTURE_HELP)]
-    Capture {
+    /// Save something you will do
+    #[command(after_help = TASK_HELP)]
+    Task {
+        /// The task in one line
+        #[arg(value_name = "TEXT")]
+        words: Vec<String>,
+        /// The first day to bring it up, YYYY-MM-DD
+        #[arg(long, value_name = "DATE", requires = "words")]
+        review_on: Option<String>,
         #[command(flatten)]
         scope: Scope,
     },
-    /// Show what is due in this project
-    Context {
+    /// List the open tasks in this project, due or not
+    #[command(alias = "list")]
+    Tasks {
+        /// List finished tasks instead, newest first
+        #[arg(long)]
+        done: bool,
         #[command(flatten)]
         scope: Scope,
     },
-    /// Show one item in full
-    Show {
-        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
-        #[arg(value_name = "REF")]
-        reference: String,
-        /// Print one JSON object instead of text
+    /// Save something you have not decided on
+    #[command(after_help = IDEA_HELP)]
+    Idea {
+        /// The idea in one line
+        #[arg(value_name = "TEXT")]
+        words: Vec<String>,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// List the ideas in this project, newest first
+    Ideas {
+        /// List the ideas you decided against instead
+        #[arg(long)]
+        dropped: bool,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Show what is due in this project, or in every one
+    Due {
+        /// Look at every project, not only this one
+        #[arg(long, conflicts_with = "project")]
+        all: bool,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Find tasks and ideas by words in their title, text, link or outcome
+    #[command(after_help = SEARCH_HELP)]
+    Search {
+        /// One or more words, such as retry queue
+        #[arg(value_name = "WORDS", required = true)]
+        words: Vec<String>,
+        /// Search every project, not only this one
+        #[arg(long, conflicts_with = "project")]
+        all: bool,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// List every project with its due and open tasks
+    Projects {
+        /// Print one JSON object instead of a table
         #[arg(long)]
         json: bool,
-        /// Use this project instead of the current directory's
-        #[arg(short, long, value_name = "SLUG")]
-        project: Option<String>,
     },
-    /// Print an item as a message for someone else, to paste into a chat
+    /// Show one task or idea in full
+    Show {
+        #[command(flatten)]
+        item: Named,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Close a finished task
+    Done {
+        #[command(flatten)]
+        item: Named,
+        /// How it ended, or - to read the text from stdin
+        #[arg(long, value_name = "TEXT")]
+        outcome: Option<String>,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Close an idea you decided against
+    Drop {
+        #[command(flatten)]
+        item: Named,
+        /// Why, or - to read the text from stdin
+        #[arg(long, value_name = "TEXT", alias = "outcome")]
+        reason: Option<String>,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Bring back a task or idea that was closed
+    Reopen {
+        #[command(flatten)]
+        item: Named,
+        #[command(flatten)]
+        scope: Scope,
+    },
+    /// Change a task or idea from a JSON object on stdin
+    #[command(after_help = EDIT_HELP)]
+    Edit {
+        #[command(flatten)]
+        item: Named,
+        #[command(flatten)]
+        scope: JsonScope,
+    },
+    /// Print a task or idea as a message for someone else, to paste into a chat
     #[command(after_help = "To copy it on a Mac: ravel share ATLAS-K7Q2 | pbcopy")]
     Share {
-        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
-        #[arg(value_name = "REF")]
-        reference: String,
-        /// Who gets it. The item then waits for them, and its notes say so
+        #[command(flatten)]
+        item: Named,
+        /// Who gets it. The task then waits for them, and its notes say so
         #[arg(long, value_name = "NAME")]
         to: Option<String>,
         /// The day to bring it up again if there is no answer, YYYY-MM-DD
@@ -165,120 +249,22 @@ enum Command {
         #[arg(short, long, value_name = "SLUG")]
         project: Option<String>,
     },
-    /// Reopen the conversation an item was saved from, in its own folder
+    /// Reopen the conversation a task or idea was saved from, in its own folder
     Resume {
-        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
-        #[arg(value_name = "REF")]
-        reference: String,
-        /// Use this project instead of the current directory's
-        #[arg(short, long, value_name = "SLUG")]
-        project: Option<String>,
-    },
-    /// Change one item from a JSON object on stdin
-    #[command(after_help = EDIT_HELP)]
-    Edit {
-        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
-        #[arg(value_name = "REF")]
-        reference: String,
         #[command(flatten)]
-        scope: Scope,
+        item: Named,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
     },
-    /// Mark one item done
-    Done {
-        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
-        #[arg(value_name = "REF")]
-        reference: String,
-        /// How it ended, or - to read the text from stdin
-        #[arg(long, value_name = "TEXT")]
-        outcome: Option<String>,
+    /// Save a task or idea with its notes from a JSON object on stdin
+    #[command(after_help = CAPTURE_HELP)]
+    Capture {
         #[command(flatten)]
-        scope: Scope,
+        scope: JsonScope,
     },
-    /// Bring a done item back
-    Reopen {
-        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
-        #[arg(value_name = "REF")]
-        reference: String,
-        #[command(flatten)]
-        scope: Scope,
-    },
-    /// List every open item in this project, due or not
-    List {
-        /// List closed items instead, newest first
-        #[arg(long)]
-        done: bool,
-        /// Print one JSON object instead of text
-        #[arg(long)]
-        json: bool,
-        /// Use this project instead of the current directory's
-        #[arg(short, long, value_name = "SLUG")]
-        project: Option<String>,
-    },
-    /// Save an idea you have not decided on, or list the ones there are
-    #[command(alias = "ideas", after_help = IDEA_HELP)]
-    Idea {
-        /// The idea in one line. Leave it out to list them
-        #[arg(value_name = "TEXT")]
-        words: Vec<String>,
-        /// Print one JSON object instead of text
-        #[arg(long)]
-        json: bool,
-        /// Use this project instead of the current directory's
-        #[arg(short, long, value_name = "SLUG")]
-        project: Option<String>,
-    },
-    /// Find items by words in their title, text, link or outcome
-    #[command(after_help = SEARCH_HELP)]
-    Search {
-        /// One or more words, such as retry queue
-        #[arg(value_name = "WORDS", required = true)]
-        words: Vec<String>,
-        /// Search every project, not only this one
-        #[arg(long, conflicts_with = "project")]
-        all: bool,
-        /// Print one JSON object instead of text
-        #[arg(long)]
-        json: bool,
-        /// Use this project instead of the current directory's
-        #[arg(short, long, value_name = "SLUG")]
-        project: Option<String>,
-    },
-    /// List every project with its due and open items
-    Projects {
-        /// Print one JSON object instead of a table
-        #[arg(long)]
-        json: bool,
-    },
-    /// Show what is due in every project
-    Review {
-        /// Confirm that this looks beyond the current project
-        #[arg(long, required = true)]
-        all: bool,
-        /// Print one JSON object instead of text
-        #[arg(long)]
-        json: bool,
-    },
-    /// Show the versions of an item that two machines changed, and keep one
-    Resolve {
-        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
-        #[arg(value_name = "REF")]
-        reference: String,
-        /// Keep this version, remove the others and print what they said
-        #[arg(long, value_name = "N")]
-        keep: Option<usize>,
-        /// Print one JSON object instead of text
-        #[arg(long)]
-        json: bool,
-        /// Use this project instead of the current directory's
-        #[arg(short, long, value_name = "SLUG")]
-        project: Option<String>,
-    },
-    /// Show the folder that holds all items, or move them to another one
-    #[command(after_help = STORE_HELP)]
-    Store {
-        /// The new folder, such as ~/Dropbox/ravel
-        folder: Option<PathBuf>,
-    },
+    /// Create a project if absent and link the current directory to it
+    Init { slug: String },
     /// Connect Ravel to Claude Code and Codex, printing every file it touches
     #[command(after_help = SETUP_HELP)]
     Setup {
@@ -292,10 +278,42 @@ enum Command {
         #[arg(long, conflicts_with_all = ["remove", "yes"])]
         refresh: bool,
     },
+    /// Show the folder that holds all items, or move them to another one
+    #[command(after_help = STORE_HELP)]
+    Store {
+        /// The new folder, such as ~/Dropbox/ravel
+        folder: Option<PathBuf>,
+    },
+    /// Show the versions of an item that two machines changed, and keep one
+    Resolve {
+        #[command(flatten)]
+        item: Named,
+        /// Keep this version, remove the others and print what they said
+        #[arg(long, value_name = "N")]
+        keep: Option<usize>,
+        #[command(flatten)]
+        scope: Scope,
+    },
     /// Answer a coding agent's hook event from stdin
     Hook {
         #[command(subcommand)]
         event: HookEvent,
+    },
+    /// The name of due --json until 0.10
+    #[command(hide = true)]
+    Context {
+        #[command(flatten)]
+        scope: JsonScope,
+    },
+    /// The name of due --all until 0.10
+    #[command(hide = true)]
+    Review {
+        /// Confirm that this looks beyond the current project
+        #[arg(long, required = true)]
+        all: bool,
+        /// Print one JSON object instead of text
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -305,14 +323,46 @@ enum HookEvent {
     SessionStart,
 }
 
+/// The item that a command is about, whatever its kind.
+#[derive(clap::Args)]
+struct Named {
+    /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+    #[arg(value_name = "REF")]
+    reference: String,
+}
+
 #[derive(clap::Args)]
 struct Scope {
+    /// Print one JSON object instead of text
+    #[arg(long)]
+    json: bool,
+    /// Use this project instead of the current directory's
+    #[arg(short, long, value_name = "SLUG")]
+    project: Option<String>,
+}
+
+/// For commands that only an agent runs, which print nothing but JSON.
+#[derive(clap::Args)]
+struct JsonScope {
     /// Print one JSON object
     #[arg(long, required = true)]
     json: bool,
     /// Use this project instead of the current directory's
     #[arg(short, long, value_name = "SLUG")]
     project: Option<String>,
+}
+
+impl From<JsonScope> for Scope {
+    fn from(JsonScope { json, project }: JsonScope) -> Self {
+        Self { json, project }
+    }
+}
+
+impl From<Option<String>> for Scope {
+    fn from(project: Option<String>) -> Self {
+        let json = false;
+        Self { json, project }
+    }
 }
 
 /// Run one command and return its exit status.
@@ -366,98 +416,69 @@ fn execute(
     warnings: &mut Vec<String>,
 ) -> Result<String> {
     let output = match command {
-        Command::Init { slug } => return init(env, &slug, warnings),
-        Command::Capture { scope } => capture(env, &required(env, scope, warnings)?, stdin)?,
-        Command::Context { scope } => context(env, scope, warnings)?,
-        Command::Show {
-            reference,
-            json,
-            project,
+        Command::Task {
+            words,
+            review_on,
+            scope,
         } => {
-            let (project, id) = locate(env, &reference, Scope { json, project }, warnings)?;
+            return match words.is_empty() {
+                true => tasks(env, false, scope, warnings),
+                false => save(env, Kind::FollowUp, &words, review_on, scope, warnings),
+            };
+        }
+        Command::Tasks { done, scope } => return tasks(env, done, scope, warnings),
+        Command::Idea { words, scope } => {
+            return match words.is_empty() {
+                true => ideas(env, false, scope, warnings),
+                false => save(env, Kind::Idea, &words, None, scope, warnings),
+            };
+        }
+        Command::Ideas { dropped, scope } => return ideas(env, dropped, scope, warnings),
+        Command::Due { all: true, scope } => return due_everywhere(env, scope.json, warnings),
+        Command::Due { all: false, scope } => return due_here(env, scope, warnings),
+        Command::Search { words, all, scope } => return search(env, &words, all, scope, warnings),
+        Command::Projects { json } => return projects(env, json, warnings),
+        Command::Show { item, scope } => {
+            let json = scope.json;
+            let (project, id) = locate(env, &item.reference, scope, warnings)?;
             let item = project.get(&id)?;
             if !json {
                 return Ok(show_text(&project, &item));
             }
             full(&project, &item)
         }
+        Command::Done {
+            item,
+            outcome,
+            scope,
+        } => return close(env, &item, Closing::Done, outcome, stdin, scope, warnings),
+        Command::Drop {
+            item,
+            reason,
+            scope,
+        } => return close(env, &item, Closing::Dropped, reason, stdin, scope, warnings),
+        Command::Reopen { item, scope } => return reopen(env, &item, scope, warnings),
+        Command::Edit { item, scope } => {
+            let (project, id) = locate(env, &item.reference, scope.into(), warnings)?;
+            edit(env, &project, &id, stdin)?
+        }
         Command::Share {
-            reference,
+            item,
             to,
             review_on,
             project,
         } => {
-            let scope = Scope {
-                json: false,
-                project,
-            };
-            let (project, id) = locate(env, &reference, scope, warnings)?;
+            let (project, id) = locate(env, &item.reference, project.into(), warnings)?;
             let item = project.get(&id)?;
             let (to, review_on) = (to.as_deref(), review_on.as_deref());
             return share(env, &project, &item, to, review_on, warnings);
         }
-        Command::Resume { reference, project } => {
-            let scope = Scope {
-                json: false,
-                project,
-            };
-            let (project, id) = locate(env, &reference, scope, warnings)?;
+        Command::Resume { item, project } => {
+            let (project, id) = locate(env, &item.reference, project.into(), warnings)?;
             return resume(env, &project, &project.get(&id)?, stdout);
         }
-        Command::Edit { reference, scope } => {
-            let (project, id) = locate(env, &reference, scope, warnings)?;
-            edit(env, &project, &id, stdin)?
-        }
-        Command::Done {
-            reference,
-            outcome,
-            scope,
-        } => {
-            let (project, id) = locate(env, &reference, scope, warnings)?;
-            done(env, &project, &id, outcome, stdin)?
-        }
-        Command::Reopen { reference, scope } => {
-            let (project, id) = locate(env, &reference, scope, warnings)?;
-            reopen(env, &project, &id)?
-        }
-        Command::List {
-            done,
-            json,
-            project,
-        } => return list(env, done, Scope { json, project }, warnings),
-        Command::Idea {
-            words,
-            json,
-            project,
-        } => {
-            let scope = Scope { json, project };
-            return match words.is_empty() {
-                true => ideas(env, scope, warnings),
-                false => save_idea(env, &words.join(" "), scope, warnings),
-            };
-        }
-        Command::Search {
-            words,
-            all,
-            json,
-            project,
-        } => return search(env, &words, all, Scope { json, project }, warnings),
-        Command::Projects { json } => return projects(env, json, warnings),
-        Command::Review { all: _, json } => return review(env, json, warnings),
-        Command::Resolve {
-            reference,
-            keep,
-            json,
-            project,
-        } => return resolve_versions(env, &reference, keep, Scope { json, project }, warnings),
-        Command::Store { folder: None } => {
-            let config = Config::load(&env.config_dir, &env.home)?;
-            let home = resolve(&env.home);
-            return Ok(short_path(config.data_dir(&env.data_dir, &home)?, &home));
-        }
-        Command::Store {
-            folder: Some(folder),
-        } => return move_store(env, &folder, warnings),
+        Command::Capture { scope } => capture(env, &required(env, scope.into(), warnings)?, stdin)?,
+        Command::Init { slug } => return init(env, &slug, warnings),
         Command::Setup {
             remove,
             yes,
@@ -470,9 +491,22 @@ fn execute(
             }
             return Ok(String::new());
         }
+        Command::Store { folder: None } => {
+            let config = Config::load(&env.config_dir, &env.home)?;
+            let home = resolve(&env.home);
+            return Ok(short_path(config.data_dir(&env.data_dir, &home)?, &home));
+        }
+        Command::Store {
+            folder: Some(folder),
+        } => return move_store(env, &folder, warnings),
+        Command::Resolve { item, keep, scope } => {
+            return resolve_versions(env, &item.reference, keep, scope, warnings);
+        }
         Command::Hook {
             event: HookEvent::SessionStart,
         } => session_start(env, stdin, warnings)?,
+        Command::Context { scope } => return due_here(env, scope.into(), warnings),
+        Command::Review { all: _, json } => return due_everywhere(env, json, warnings),
     };
     Ok(output.to_string())
 }
@@ -652,16 +686,27 @@ fn receipt(project: &Project, item: &Item, created_new: bool) -> Value {
     })
 }
 
-fn context(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<Value> {
+fn due_here(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
     warn_unknown_zone(env, warnings);
-    let briefing = match select_project(env, scope, warnings)? {
-        Some(project) => {
-            warnings.extend(project.conflict_warnings()?);
-            brief(env, &project, warnings)?
-        }
-        None => Briefing::empty(env.now.date()),
+    let json = scope.json;
+    let today = env.now.date();
+    let Some(project) = select_project(env, scope, warnings)? else {
+        return Ok(match json {
+            true => json!(Briefing::empty(today)).to_string(),
+            false => "No project is linked to this folder. Run ravel init NAME to link one, or \
+                      ravel due --all to see every project."
+                .to_owned(),
+        });
     };
-    Ok(json!(briefing))
+    warnings.extend(project.conflict_warnings()?);
+    if json {
+        return Ok(json!(brief(env, &project, warnings)?).to_string());
+    }
+    let items = project.scan()?.complete(&project.slug)?;
+    let mut waits = Waits::default();
+    waits.read(&project, &items, warnings);
+    let listing = Listing::new(&project.slug, &items, &waits, today, env.now.time_zone());
+    Ok(listing.due_text())
 }
 
 fn brief(env: &Env, project: &Project, warnings: &mut Vec<String>) -> Result<Briefing> {
@@ -720,77 +765,102 @@ fn edit(env: &Env, project: &Project, id: &str, stdin: &mut dyn Read) -> Result<
     }))
 }
 
-fn done(
+fn close(
     env: &Env,
-    project: &Project,
-    id: &str,
+    item: &Named,
+    closing: Closing,
     outcome: Option<String>,
     stdin: &mut dyn Read,
-) -> Result<Value> {
+    scope: Scope,
+    warnings: &mut Vec<String>,
+) -> Result<String> {
+    let json = scope.json;
+    let (project, id) = locate(env, &item.reference, scope, warnings)?;
+    let name = closing.outcome_name();
     let outcome = match outcome {
         Some(dash) if dash == "-" => Some(
             String::from_utf8(read_input(stdin)?)
-                .map_err(|_| Error::invalid("the outcome is not UTF-8 text"))?,
+                .map_err(|_| Error::invalid(format!("the {name} is not UTF-8 text")))?,
         ),
         given => given,
     };
     let outcome = outcome
-        .map(|text| record::check_text("outcome", &text))
+        .map(|text| record::check_text(name, &text))
         .transpose()
         .map_err(Error::Invalid)?;
     let now = whole_seconds(env.now.timestamp())?;
+    let reference = reference::short(&project.slug, &id);
     let _lock = files::lock(&env.config_dir)?;
-    let (_, item) = project.update(id, |item| change::close(item, now, outcome.as_deref()))?;
+    let (_, item) = project.update(&id, |item| {
+        closing.check(item, &reference)?;
+        change::close(item, now, outcome.as_deref())
+    })?;
+    if !json {
+        let verb = match closing {
+            Closing::Done => "Closed",
+            Closing::Dropped => "Dropped",
+        };
+        return Ok(confirmation(verb, &reference, &item));
+    }
     Ok(json!({
         "id": id,
-        "ref": reference::short(&project.slug, id),
+        "ref": reference,
         "status": item.status,
         "completed": item.completed,
         "outcome": item.outcome,
-    }))
+    })
+    .to_string())
 }
 
-fn reopen(env: &Env, project: &Project, id: &str) -> Result<Value> {
+fn reopen(env: &Env, item: &Named, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+    let json = scope.json;
+    let (project, id) = locate(env, &item.reference, scope, warnings)?;
     let _lock = files::lock(&env.config_dir)?;
-    let (before, item) = project.update(id, |item| Ok(change::reopen(item)))?;
+    let (before, item) = project.update(&id, |item| Ok(change::reopen(item)))?;
+    let reference = reference::short(&project.slug, &id);
+    if !json {
+        return Ok(confirmation("Reopened", &reference, &item));
+    }
     let cleared = (before.status == Status::Done)
         .then(|| json!({"completed": before.completed, "outcome": before.outcome}));
     Ok(json!({
         "id": id,
-        "ref": reference::short(&project.slug, id),
+        "ref": reference,
         "status": item.status,
         "review_on": item.content.review_on,
         "cleared": cleared,
-    }))
+    })
+    .to_string())
 }
 
-fn list(env: &Env, done: bool, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+fn confirmation(verb: &str, reference: &str, item: &Item) -> String {
+    format!("{verb} {reference}  {}", printable(&item.content.title))
+}
+
+fn tasks(env: &Env, done: bool, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
     warn_unknown_zone(env, warnings);
+    if done {
+        return closed(env, Closing::Done, scope, warnings);
+    }
     let json = scope.json;
     let project = required(env, scope, warnings)?;
     warnings.extend(project.conflict_warnings()?);
     let items = project.scan()?.complete(&project.slug)?;
-    let (today, tz) = (env.now.date(), env.now.time_zone());
-    if done {
-        let closed = Closed::new(&project.slug, &items, today, tz);
-        return Ok(if json {
-            json!(closed).to_string()
-        } else {
-            closed.text()
-        });
-    }
     let mut waits = Waits::default();
     waits.read(&project, &items, warnings);
+    let (today, tz) = (env.now.date(), env.now.time_zone());
     let listing = Listing::new(&project.slug, &items, &waits, today, tz);
-    Ok(if json {
-        json!(listing.output()).to_string()
-    } else {
-        listing.text()
+    Ok(match json {
+        true => json!(listing.output()).to_string(),
+        false => listing.text(),
     })
 }
 
-fn ideas(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+fn ideas(env: &Env, dropped: bool, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
     warn_unknown_zone(env, warnings);
+    if dropped {
+        return closed(env, Closing::Dropped, scope, warnings);
+    }
     let json = scope.json;
     let project = required(env, scope, warnings)?;
     warnings.extend(project.conflict_warnings()?);
@@ -802,9 +872,36 @@ fn ideas(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<String> 
     })
 }
 
-fn save_idea(env: &Env, text: &str, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+/// Finished tasks, or the ideas that were dropped.
+fn closed(env: &Env, closing: Closing, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
     let json = scope.json;
     let project = required(env, scope, warnings)?;
+    warnings.extend(project.conflict_warnings()?);
+    let items = project.scan()?.complete(&project.slug)?;
+    let (today, tz) = (env.now.date(), env.now.time_zone());
+    let closed = Closed::new(&project.slug, &items, closing, today, tz);
+    Ok(match json {
+        true => json!(closed).to_string(),
+        false => closed.text(),
+    })
+}
+
+/// Save a task or an idea from the words of a person at a terminal.
+fn save(
+    env: &Env,
+    kind: Kind,
+    words: &[String],
+    review_on: Option<String>,
+    scope: Scope,
+    warnings: &mut Vec<String>,
+) -> Result<String> {
+    let json = scope.json;
+    let project = required(env, scope, warnings)?;
+    let text = words.join(" ");
+    let (text, word) = (text.trim(), kind.word());
+    if text == "list" {
+        return Err(Error::invalid(format!("to list them, run ravel {word}s")));
+    }
     // Someone who types a ref here wants to see or change that item.
     if let Some((owner, id)) = waiting::named(&project, text)? {
         let name = reference::short(&owner.slug, &id);
@@ -814,16 +911,25 @@ fn save_idea(env: &Env, text: &str, scope: Scope, warnings: &mut Vec<String>) ->
         )));
     }
     // The same checks as for any other item.
-    let input = json!({"kind": "idea", "title": text}).to_string();
+    let input = json!({"kind": word, "title": text, "review_on": review_on}).to_string();
     let saved = capture(env, &project, &mut input.as_bytes())?;
-    Ok(match json {
-        true => saved.to_string(),
-        false => format!(
-            "Saved {} as an idea: {}",
-            saved["ref"].as_str().unwrap_or_default(),
-            printable(text.trim())
-        ),
-    })
+    if json {
+        return Ok(saved.to_string());
+    }
+    let article = if kind == Kind::Idea { "an" } else { "a" };
+    let mut out = format!(
+        "Saved {} as {article} {word}: {}\n",
+        saved["ref"].as_str().unwrap_or_default(),
+        printable(text)
+    );
+    match (kind, review_on) {
+        (Kind::Idea, _) => {}
+        (_, Some(date)) => out += &format!("It comes up on {date}.\n"),
+        (_, None) => {
+            out += "It has no date, so it comes up in every new session until it is done.\n";
+        }
+    }
+    Ok(out)
 }
 
 fn search(
@@ -862,7 +968,7 @@ fn projects(env: &Env, json: bool, warnings: &mut Vec<String>) -> Result<String>
     })
 }
 
-fn review(env: &Env, json: bool, warnings: &mut Vec<String>) -> Result<String> {
+fn due_everywhere(env: &Env, json: bool, warnings: &mut Vec<String>) -> Result<String> {
     let (_, survey) = survey(env, warnings)?;
     let (today, tz) = (env.now.date(), env.now.time_zone());
     Ok(if json {
@@ -951,6 +1057,14 @@ fn share(
     let text = share::message(item);
     if let Some(name) = to {
         let name = record::check_line("--to", name).map_err(Error::Invalid)?;
+        let kind = item.content.kind;
+        if kind != Kind::FollowUp {
+            return Err(Error::invalid(format!(
+                "only a task can wait for someone, and this has kind {}: leave out --to, or \
+                 make it a task first",
+                kind.word()
+            )));
+        }
         let today = env.now.date();
         let mut change = json!({"waiting_on": name});
         if let Some(note) = share::note(item, &name, today) {

@@ -14,7 +14,7 @@ const THURSDAY: &str = "2026-12-31T09:00:00+08:00[Asia/Ulaanbaatar]";
 fn fixture_replay() {
     let home = TestHome::with_fixtures();
     let nested = home.home().join("dev/atlas/src");
-    let context = |now| home.ravel_at(now, &nested, &["context", "--json"]).json();
+    let context = |now| home.ravel_at(now, &nested, &["due", "--json"]).json();
 
     assert_eq!(context(TUESDAY)["items"], json!([]));
 
@@ -68,7 +68,7 @@ fn round_trip() {
     );
 
     // Quiet on Tuesday, back on Wednesday.
-    let context = |now, dir| home.ravel_at(now, dir, &["context", "--json"]).json();
+    let context = |now, dir| home.ravel_at(now, dir, &["due", "--json"]).json();
     assert_eq!(context(TUESDAY, &atlas)["items"], json!([]));
     assert_eq!(context(WEDNESDAY, &atlas)["items"][0]["id"], first["id"]);
 

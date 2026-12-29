@@ -41,9 +41,9 @@ fn a_second_version_does_not_block_the_project() {
     ] {
         let (home, atlas, _) = conflict(suffix);
         for args in [
-            &["context", "--json"][..],
-            &["list", "--json"],
-            &["review", "--all", "--json"],
+            &["due", "--json"][..],
+            &["tasks", "--json"],
+            &["due", "--all", "--json"],
         ] {
             let out = home.ravel_at(NOW, &atlas, args);
             let items = out.json()["items"].clone();
@@ -125,7 +125,7 @@ fn keeping_a_version_removes_the_others_and_returns_their_text() {
 
         let after = home.ravel(&atlas, &["resolve", REF], "");
         assert!(after.stdout.contains("one version"), "{}", after.stdout);
-        assert_eq!(home.ravel(&atlas, &["list"], "").stderr, "");
+        assert_eq!(home.ravel(&atlas, &["tasks"], "").stderr, "");
     }
 }
 
@@ -169,21 +169,21 @@ fn a_version_that_does_not_exist_or_cannot_be_read_is_never_kept() {
 fn a_good_version_can_replace_a_broken_one() {
     let (home, atlas, copy) = conflict(" 2");
     fs::write(original(&home), "broken").unwrap();
-    home.ravel(&atlas, &["list"], "")
+    home.ravel(&atlas, &["tasks"], "")
         .fails(1, "missing front matter");
     let out = home
         .ravel(&atlas, &["resolve", REF, "--keep", "2", "--json"], "")
         .json();
     assert_eq!(out["dropped"][0]["text"], "broken");
     assert!(!copy.exists());
-    assert_eq!(home.ravel(&atlas, &["list"], "").code, 0);
+    assert_eq!(home.ravel(&atlas, &["tasks"], "").code, 0);
 }
 
 #[test]
 fn a_copy_without_its_item_is_still_reported() {
     let (home, atlas, _) = conflict(" 2");
     fs::remove_file(original(&home)).unwrap();
-    home.ravel(&atlas, &["context", "--json"], "")
+    home.ravel(&atlas, &["due", "--json"], "")
         .fails(1, &format!("{FIXTURE_ID} 2.md"));
 }
 

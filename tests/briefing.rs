@@ -21,7 +21,7 @@ fn item(home: &TestHome, n: u32, kind: &str, status: &str, created: &str, review
 }
 
 fn context(home: &TestHome, now: &str, dir: &Path) -> Value {
-    home.ravel_at(now, dir, &["context", "--json"]).json()
+    home.ravel_at(now, dir, &["due", "--json"]).json()
 }
 
 fn titles(briefing: &Value) -> Vec<&str> {
@@ -103,11 +103,11 @@ fn undated_and_overdue_follow_ups_are_due_in_a_fresh_process() {
     let home = TestHome::new();
     let atlas = home.project("atlas");
     let capture = |input: &str| home.ravel(&atlas, &["capture", "--json"], input).json();
-    capture(r#"{"kind":"follow_up","title":"undated"}"#);
-    capture(r#"{"kind":"follow_up","title":"overdue","review_on":"2020-01-01"}"#);
-    capture(r#"{"kind":"follow_up","title":"far away","review_on":"9999-12-31"}"#);
+    capture(r#"{"kind":"task","title":"undated"}"#);
+    capture(r#"{"kind":"task","title":"overdue","review_on":"2020-01-01"}"#);
+    capture(r#"{"kind":"task","title":"far away","review_on":"9999-12-31"}"#);
     capture(r#"{"title":"fresh inbox remark"}"#);
-    let briefing = home.ravel(&atlas, &["context", "--json"], "").json();
+    let briefing = home.ravel(&atlas, &["due", "--json"], "").json();
     assert_eq!(titles(&briefing), ["overdue", "undated"]);
 }
 
@@ -116,7 +116,7 @@ fn long_titles_are_shortened_only_in_the_briefing() {
     let home = TestHome::new();
     let atlas = home.project("atlas");
     let capture = |title: &str| {
-        let input = json!({"kind": "follow_up", "title": title}).to_string();
+        let input = json!({"kind": "task", "title": title}).to_string();
         home.ravel(&atlas, &["capture", "--json"], &input).json()["id"]
             .as_str()
             .unwrap()
@@ -124,7 +124,7 @@ fn long_titles_are_shortened_only_in_the_briefing() {
     };
     let long = "Ө".repeat(161);
     let id = capture(&long);
-    let briefing = home.ravel(&atlas, &["context", "--json"], "").json();
+    let briefing = home.ravel(&atlas, &["due", "--json"], "").json();
     assert_eq!(titles(&briefing), [format!("{}…", "Ө".repeat(159))]);
     assert_eq!(
         home.ravel(&atlas, &["show", &id, "--json"], "").json()["title"],
@@ -135,7 +135,7 @@ fn long_titles_are_shortened_only_in_the_briefing() {
     let fits = "Ө".repeat(160);
     capture(&fits);
     assert_eq!(
-        titles(&home.ravel(&atlas, &["context", "--json"], "").json()),
+        titles(&home.ravel(&atlas, &["due", "--json"], "").json()),
         [fits]
     );
 }
@@ -156,7 +156,7 @@ fn reading_changes_nothing() {
         )
     };
     let before = state();
-    home.ravel(&atlas, &["context", "--json"], "").json();
+    home.ravel(&atlas, &["due", "--json"], "").json();
     home.ravel(&atlas, &["show", &id, "--json"], "").json();
     assert_eq!(state(), before);
 }

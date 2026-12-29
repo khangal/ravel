@@ -30,7 +30,7 @@ impl Atlas {
     /// Save a follow-up and return its ref.
     #[track_caller]
     fn follow_up(&self, title: &str, fields: Value) -> String {
-        let mut input = json!({"kind": "follow_up", "title": title});
+        let mut input = json!({"kind": "task", "title": title});
         for (name, value) in fields.as_object().unwrap() {
             input[name] = value.clone();
         }
@@ -47,7 +47,7 @@ impl Atlas {
     }
 
     fn context(&self) -> Value {
-        self.at(NOW, &["context", "--json"]).json()
+        self.at(NOW, &["due", "--json"]).json()
     }
 }
 
@@ -70,12 +70,12 @@ fn an_item_that_waits_without_a_date_is_counted_but_not_brought_up() {
     assert_eq!(titles(&context), ["undated"]);
     assert_eq!(context["waiting"], 1);
     assert_eq!(context["omitted"], 0, "waiting items are not due");
-    let review = atlas.at(NOW, &["review", "--all", "--json"]).json();
+    let review = atlas.at(NOW, &["due", "--all", "--json"]).json();
     assert_eq!(titles(&review), ["undated"]);
     assert_eq!(review["waiting"], 1);
     assert!(
         atlas
-            .at(NOW, &["review", "--all"])
+            .at(NOW, &["due", "--all"])
             .stdout
             .ends_with("\nWaiting without a date: atlas 1\n")
     );
@@ -96,7 +96,7 @@ fn a_date_is_the_day_to_check_again() {
     assert_eq!(context["waiting"], 0, "it comes up by itself");
 
     let thursday = "2026-12-31T09:00:00+08:00[Asia/Ulaanbaatar]";
-    let context = atlas.at(thursday, &["context", "--json"]).json();
+    let context = atlas.at(thursday, &["due", "--json"]).json();
     assert_eq!(titles(&context), ["check retries"]);
     assert_eq!(context["items"][0]["waiting_on"], DEPLOY);
     assert_eq!(
@@ -135,7 +135,7 @@ fn an_item_comes_back_when_the_one_it_waits_for_is_done() {
 fn an_item_can_wait_for_one_in_another_project() {
     let atlas = Atlas::new();
     let iris = atlas.home.project("iris");
-    let input = r#"{"kind": "follow_up", "title": "secret of iris"}"#;
+    let input = r#"{"kind": "task", "title": "secret of iris"}"#;
     let other = atlas.home.ravel(&iris, &["capture", "--json"], input);
     let other = text(&other.json()["ref"]);
     atlas.follow_up("after iris", json!({"waiting_on": other}));
@@ -162,7 +162,7 @@ fn the_name_of_an_item_is_checked_when_it_is_saved() {
     assert_eq!(show(&waiting)["waiting_on"], first, "written the usual way");
 
     // A typo would wait forever.
-    let missing = json!({"kind": "follow_up", "title": "x", "waiting_on": "ATLAS-0000"});
+    let missing = json!({"kind": "task", "title": "x", "waiting_on": "ATLAS-0000"});
     atlas.save(missing).fails(2, "no item ATLAS-0000");
     atlas
         .edit(&waiting, json!({"waiting_on": "ATLAS-0000"}))
@@ -194,7 +194,7 @@ fn a_blocker_that_disappeared_is_reported_and_blocks_nothing_else() {
     atlas.follow_up("unrelated", json!({}));
     fs::remove_file(path).unwrap();
 
-    let out = atlas.at(NOW, &["context", "--json"]);
+    let out = atlas.at(NOW, &["due", "--json"]);
     assert_eq!(titles(&out.json()), ["unrelated"]);
     assert_eq!(out.json()["waiting"], 1);
     for part in [&waiting, &first, "no item"] {
@@ -207,7 +207,7 @@ fn a_retry_with_the_same_wait_is_the_same_request() {
     let atlas = Atlas::new();
     let first = atlas.follow_up("ship 2.4", json!({}));
     let mut input = json!({
-        "kind": "follow_up", "title": "after it", "key": "k",
+        "kind": "task", "title": "after it", "key": "k",
         "waiting_on": first.to_lowercase(), "next": " read the log ",
     });
     let saved = atlas.save(input.clone()).json();
@@ -239,7 +239,7 @@ fn both_fields_can_be_changed_and_cleared() {
 
     atlas
         .edit(&item, json!({"kind": "decision"}))
-        .fails(2, "waiting_on needs kind follow_up");
+        .fails(2, "waiting_on needs kind task");
     let cleared = atlas.edit(&item, json!({"waiting_on": null})).json();
     assert_eq!(cleared["changed"], json!(["waiting_on"]));
     assert_eq!(titles(&atlas.context()), ["check retries"]);
@@ -268,10 +268,10 @@ fn unusable_values_are_refused() {
         (json!({"waiting_on": 7}), "invalid"),
         (
             json!({"kind": "inbox", "waiting_on": DEPLOY}),
-            "waiting_on needs kind follow_up",
+            "waiting_on needs kind task",
         ),
     ] {
-        let mut input = json!({"kind": "follow_up", "title": "x"});
+        let mut input = json!({"kind": "task", "title": "x"});
         for (name, value) in fields.as_object().unwrap() {
             input[name] = value.clone();
         }
@@ -314,7 +314,7 @@ fn a_person_sees_the_next_step_and_the_wait() {
     );
 
     assert_eq!(
-        atlas.at(NOW, &["list"]).stdout,
+        atlas.at(NOW, &["tasks"]).stdout,
         "4 open in atlas, 2 due on 2026-12-30\n\n\
          Due\n  \
          any day     ATLAS-0002  remove the flag\n              \
@@ -329,7 +329,7 @@ fn a_person_sees_the_next_step_and_the_wait() {
          waiting for the 2.5 deploy\n              \
          next: compare counts\n"
     );
-    let review = atlas.at(NOW, &["review", "--all"]).stdout;
+    let review = atlas.at(NOW, &["due", "--all"]).stdout;
     assert!(review.contains("next: read"), "{review}");
     assert!(review.contains("which is done"), "{review}");
 }

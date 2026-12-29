@@ -79,7 +79,7 @@ fn invalid_input_saves_nothing() {
             "{\"title\": \"x\", \"status\": \"done\"}",
             "unknown field `status`",
         ),
-        ("{\"title\": \"x\", \"kind\": \"task\"}", "unknown variant"),
+        ("{\"title\": \"x\", \"kind\": \"todo\"}", "unknown variant"),
         ("{\"title\": \"  \"}", "title is empty"),
         ("{\"title\": \"a\\nb\"}", "single line"),
         ("{\"title\": \"a\\u001b[31mb\"}", "single line"),
@@ -95,7 +95,7 @@ fn invalid_input_saves_nothing() {
         ),
         (
             "{\"title\": \"x\", \"review_on\": \"2026-12-30\"}",
-            "review_on needs kind follow_up",
+            "review_on needs kind task",
         ),
         (&huge, "larger than 1 MiB"),
     ];
@@ -112,7 +112,7 @@ fn invalid_input_saves_nothing() {
         "tomorrow",
         "",
     ] {
-        let input = json!({"kind": "follow_up", "title": "x", "review_on": date}).to_string();
+        let input = json!({"kind": "task", "title": "x", "review_on": date}).to_string();
         home.ravel(&atlas, &["capture", "--json"], &input)
             .fails(2, "not a valid YYYY-MM-DD date");
     }
@@ -214,7 +214,7 @@ fn a_held_lock_fails_instead_of_writing() {
         .fails(1, "still writing");
     assert_eq!(home.item_files("atlas").len(), 0);
     assert_eq!(
-        home.ravel(&atlas, &["context", "--json"], "").code,
+        home.ravel(&atlas, &["due", "--json"], "").code,
         0,
         "reading needs no lock"
     );

@@ -12,6 +12,8 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
+    /// A task. Files say follow_up, which versions before 0.11 understand.
+    #[serde(rename = "task", alias = "follow_up")]
     FollowUp,
     Inbox,
     Reference,
@@ -21,6 +23,15 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// What people and agents call it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::FollowUp => "task",
+            other => other.as_str(),
+        }
+    }
+
+    /// What it is called in a file.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::FollowUp => "follow_up",
@@ -354,21 +365,21 @@ pub fn check_line(name: &str, text: &str) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
-/// Only a follow-up is brought up by a date or by the end of a wait.
+/// Only a task is brought up by a date or by the end of a wait.
 pub fn check_selection(
     kind: Kind,
     review_on: Option<Date>,
     waiting_on: Option<&str>,
 ) -> Result<(), String> {
-    let name = kind.as_str();
+    let name = kind.word();
     match kind {
         Kind::FollowUp => Ok(()),
         _ if review_on.is_some() => Err(format!(
-            "review_on needs kind follow_up, because kind {name} is never selected by date: \
+            "review_on needs kind task, because kind {name} is never selected by date: \
              clear it with null"
         )),
         _ if waiting_on.is_some() => Err(format!(
-            "waiting_on needs kind follow_up, because kind {name} never waits for anything: \
+            "waiting_on needs kind task, because kind {name} never waits for anything: \
              clear it with null"
         )),
         _ => Ok(()),

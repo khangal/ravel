@@ -107,7 +107,7 @@ fn a_result_says_enough_to_recognize_it() {
             "items": [{
                 "id": "019b1234-aaaa-7000-8000-000000000001",
                 "ref": "ATLAS-0001",
-                "kind": "follow_up",
+                "kind": "task",
                 "status": "open",
                 "title": "Fix the retry loop",
                 "next": null,
@@ -253,7 +253,7 @@ fn a_remark_and_a_linked_issue_are_found_by_a_few_words() {
 
     // Much later the remark comes up, the reference still does not.
     let later = "9999-01-01T09:00:00+08:00[Asia/Ulaanbaatar]";
-    let context = home.ravel_at(later, &atlas, &["context", "--json"]).json();
+    let context = home.ravel_at(later, &atlas, &["due", "--json"]).json();
     assert!(refs(&context).contains(&remark.as_str().unwrap()));
     assert!(!refs(&context).contains(&issue.as_str().unwrap()));
 }

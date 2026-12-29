@@ -123,7 +123,7 @@ fn malformed_items_are_rejected_and_left_alone() {
         ),
         (edit("status: open\n", ""), "status"),
         (
-            edit("kind: follow_up", "kind: task"),
+            edit("kind: follow_up", "kind: todo"),
             "invalid front matter",
         ),
         (
@@ -152,7 +152,7 @@ fn malformed_items_are_rejected_and_left_alone() {
     for (content, message) in cases {
         let path = home.write_item("atlas", FIXTURE_ID, &content);
         for args in [
-            &["context", "--json"][..],
+            &["due", "--json"][..],
             &["show", FIXTURE_ID, "--json"],
             &["done", FIXTURE_ID, "--json"],
         ] {
@@ -165,7 +165,7 @@ fn malformed_items_are_rejected_and_left_alone() {
         b"---\n\xff\n---\n# x\n",
     )
     .unwrap();
-    home.ravel(&atlas, &["context", "--json"], "")
+    home.ravel(&atlas, &["due", "--json"], "")
         .fails(1, "not UTF-8");
 }
 
@@ -176,7 +176,7 @@ fn one_malformed_item_does_not_block_unrelated_work() {
     home.write_item("atlas", "019b1234-bbbb-7000-8000-123456789abc", "broken");
     home.write_item("atlas", "notes", "also broken");
 
-    let context = home.ravel(&atlas, &["context", "--json"], "");
+    let context = home.ravel(&atlas, &["due", "--json"], "");
     context.fails(1, "019b1234-bbbb-7000-8000-123456789abc.md");
     context.fails(1, "notes.md");
     home.ravel(&atlas, &["capture", "--json"], BLUE)
@@ -201,12 +201,12 @@ fn unrelated_files_and_missing_items_directories_are_fine() {
     for name in [".DS_Store", ".ravel-tmp123", ".hidden.md", "backup.txt"] {
         fs::write(home.items("atlas").join(name), "junk").unwrap();
     }
-    assert_eq!(home.ravel(&atlas, &["context", "--json"], "").code, 0);
+    assert_eq!(home.ravel(&atlas, &["due", "--json"], "").code, 0);
 
     // A fresh clone has no items directory for a project without items.
     fs::remove_dir_all(home.items("atlas")).unwrap();
     assert_eq!(
-        home.ravel(&atlas, &["context", "--json"], "").json()["items"],
+        home.ravel(&atlas, &["due", "--json"], "").json()["items"],
         json!([])
     );
     home.ravel(&atlas, &["capture", "--json"], BLUE).json();

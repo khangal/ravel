@@ -68,15 +68,15 @@ fn a_new_item_can_be_shown_and_finished_by_its_ref() {
 fn every_view_carries_the_ref() {
     let (home, dir) = atlas();
     for args in [
-        &["context", "--json"][..],
-        &["list", "--json"],
-        &["review", "--all", "--json"],
+        &["due", "--json"][..],
+        &["tasks", "--json"],
+        &["due", "--all", "--json"],
     ] {
         let view = home.ravel_at(NOW, &dir, args).json();
         assert_eq!(view["items"][0]["id"], FIXTURE_ID, "{args:?}");
         assert_eq!(view["items"][0]["ref"], FIXTURE_REF, "{args:?}");
     }
-    for args in [&["list"][..], &["review", "--all"]] {
+    for args in [&["tasks"][..], &["due", "--all"]] {
         let text = home.ravel_at(NOW, &dir, args).stdout;
         assert!(text.contains(FIXTURE_REF), "{text}");
         assert!(!text.contains(FIXTURE_ID), "{text}");

@@ -30,7 +30,7 @@ fn only_what_the_other_person_needs_is_printed() {
     let item = save(
         &home,
         &json!({
-            "kind": "follow_up",
+            "kind": "task",
             "title": "Is the old audit log backup needed?",
             "body": "It covers July to December.\n\n## Verified\n\n- 12 GB\n\n```\nall:\n\tdu -sh\n```",
             "next": "Ask Bob",
@@ -93,7 +93,7 @@ fn sharing_to_someone_makes_the_item_wait_for_them() {
     let home = TestHome::new();
     let item = save(
         &home,
-        &json!({"kind": "follow_up", "title": "Set up rotation", "body": "100 MB a day.",
+        &json!({"kind": "task", "title": "Set up rotation", "body": "100 MB a day.",
                 "next": "Check the size", "waiting_on": "the 2.4 deploy"}),
     );
     let message = "**Set up rotation**\n\n100 MB a day.\n";
@@ -140,7 +140,7 @@ fn sharing_to_someone_makes_the_item_wait_for_them() {
 fn a_wait_that_nothing_ends_is_mentioned() {
     let home = TestHome::new();
     let follow_up = |more: Value| {
-        let mut input = json!({"kind": "follow_up", "title": "x"});
+        let mut input = json!({"kind": "task", "title": "x"});
         input
             .as_object_mut()
             .unwrap()
@@ -160,12 +160,12 @@ fn a_wait_that_nothing_ends_is_mentioned() {
 fn nothing_is_printed_or_changed_when_it_cannot_wait() {
     let home = TestHome::new();
     let link = save(&home, &json!({"kind": "reference", "title": "x"}));
-    let open = save(&home, &json!({"kind": "follow_up", "title": "y"}));
-    let closed = save(&home, &json!({"kind": "follow_up", "title": "z"}));
+    let open = save(&home, &json!({"kind": "task", "title": "y"}));
+    let closed = save(&home, &json!({"kind": "task", "title": "z"}));
     home.ravel(&home.home(), &["done", &closed, "--json"], "")
         .json();
     for (item, options, reason) in [
-        (&link, &["--to", "Bob"][..], "follow_up"),
+        (&link, &["--to", "Bob"][..], "only a task can wait"),
         (&closed, &["--to", "Bob"], "reopen"),
         (&open, &["--to", " "], "empty"),
         (

@@ -1,8 +1,17 @@
 # Ravel
 
-Remember the work you defer during a coding session. Bring it back when you return to the project, even if you switch agents or machines.
+Keep the good suggestions your coding agent makes, and decide later what to do with them. [See how it works](https://khangal.github.io/ravel/).
 
-**Milestone 1 works** · init, capture, context, show and done are built and tested. `ravel setup` connects it to [Claude Code and Codex](integrations/README.md). The cross-project views, projects and review, are built. So are search and sharing items between machines through a folder such as Dropbox. The unassigned inbox is not.
+Agents often end their work with a list: fix this next, clean that up, maybe replace this library. Many of these are worth keeping, few have to happen now, and all of them get lost in an old conversation. Tell the agent which ones to save:
+
+> Save 1 and 3 in ravel as tasks and the rest as ideas.
+
+- **A task** is something you will do. It comes up in a later session, on the day you choose or once something else has happened. Without either, it comes up in every new session until it is done.
+- **An idea** is something you have not decided on. It stays out of the way until you ask for it. You can make it a task later, or drop it with a reason.
+
+Each one keeps its reason and gets a short ref, and nothing is started until you say so. The same works for anything you put off yourself, such as a check two days after a deploy. Your items are there when you return to the project, even if you switch agents or machines.
+
+**Milestone 1 works** · saving tasks and ideas, bringing them back and closing them is built and tested. `ravel setup` connects it to [Claude Code and Codex](integrations/README.md). Views across projects are built. So are search and sharing items between machines through a folder such as Dropbox. The unassigned inbox is not.
 
 ## The first workflow
 
@@ -14,7 +23,7 @@ Remember the work you defer during a coding session. Bring it back when you retu
 | Wednesday or your next visit | Codex opens the same project and says, “Blue is still the rollback target. Check the error rate before deciding whether to remove it.” |
 | After verification | You decide what to do. The agent marks the follow-up done and the reminder stops appearing. It records when and how the work ended. |
 
-If you never open a session, there is no notification. Run `ravel review --all` to see work from projects you haven't visited.
+If you never open a session, there is no notification. Run `ravel due --all` to see work from projects you haven't visited.
 
 ## Install
 
@@ -49,35 +58,36 @@ In Codex, run `/hooks` once and trust the new hook. `ravel setup --remove` undoe
 ```sh
 cd ~/dev/atlas
 ravel init atlas
-echo '{"kind": "follow_up", "title": "Check the error rate", "key": "demo-1"}' | ravel capture --json
-ravel context --json
-ravel done ATLAS-K7Q2 --json --outcome "Rate is back to normal"
+ravel task "Check the error rate" --review-on 2027-01-04
+ravel tasks
+ravel done ATLAS-K7Q2 --outcome "Rate is back to normal"
 ```
 
-Every item has a short ref like ATLAS-K7Q2, shown when you save or list it. Say “look at ATLAS-K7Q2” to your agent instead of describing the task. It works from any folder.
+Every task and idea has a short ref like ATLAS-K7Q2, shown when you save or list it. It never changes, also when an idea becomes a task. Say “look at ATLAS-K7Q2” to your agent instead of describing the task. It works from any folder.
 
 To change an item, tell your agent “move ATLAS-K7Q2 to Monday”. The ref stays the same. By hand:
 
 ```sh
 echo '{"review_on": "2027-01-04"}' | ravel edit ATLAS-K7Q2 --json
-ravel reopen ATLAS-K7Q2 --json    # closed by mistake
+ravel reopen ATLAS-K7Q2           # closed by mistake
 ```
 
 To look around yourself:
 
 ```sh
-ravel show ATLAS-K7Q2 # one item in full
-ravel list            # every open item in this project, due or not
-ravel list --done     # what was closed, when and how it ended
-ravel search queue    # items with these words, closed ones included
-ravel idea            # ideas you have not decided on
-ravel projects        # every project with its due and open items
-ravel review --all    # everything due, grouped by project
+ravel tasks           # every open task in this project, due or not
+ravel tasks --done    # what was finished, when and how it ended
+ravel ideas           # ideas you have not decided on
+ravel due             # what is due in this project
+ravel due --all       # what is due in every project
+ravel show ATLAS-K7Q2 # one task or idea in full
+ravel search queue    # both kinds with this word, closed ones included
+ravel projects        # every project with its due and open tasks
 ```
 
 ### Work that waits
 
-Often you don't know the day, only what has to happen first. Say “save in ravel: after the 2.4 deploy, check the retries” and the agent saves that condition instead of guessing a date. The item stays out of your way under Waiting in `ravel list`.
+Often you don't know the day, only what has to happen first. Say “save in ravel: after the 2.4 deploy, check the retries” and the agent saves that condition instead of guessing a date. The item stays out of your way under Waiting in `ravel tasks`.
 
 - If it waits for another item, such as ATLAS-K7Q2, it comes back by itself when that one is done.
 - For a deploy or a person, say when it has happened, as in “2.4 is out, update ravel”. You can also give a day to check again.
@@ -86,13 +96,13 @@ Often you don't know the day, only what has to happen first. Say “save in rave
 
 ```sh
 ravel idea "Add dark mode"    # save one
-ravel idea                    # list them
+ravel ideas                   # list them
 ```
 
-Or tell your agent “save this as an idea in ravel”, which can add notes. Ideas stay out of `ravel list`, the open count and every reminder. Only `ravel idea` and `ravel search` show them.
+Or tell your agent “save this as an idea in ravel”, which can add notes. Ideas stay out of `ravel tasks`, the open count and every reminder. Only `ravel ideas` and `ravel search` show them.
 
 - To do one, say “we're doing ATLAS-K7Q2”. It becomes a normal item with the same ref and notes.
-- To drop one, close it with the reason.
+- To decide against one, run `ravel drop ATLAS-K7Q2 --reason "Nobody asked for it"`. `ravel ideas --dropped` lists those.
 - To move an item there, say “make ATLAS-K7Q2 an idea”. Its date is cleared.
 
 Ravel 0.9 and older cannot read a project that holds an idea. Update every machine before you save the first one.
@@ -143,6 +153,14 @@ ravel init atlas
 
 The folder holds your notes as plain text, so anyone with access to it can read them.
 
+## Uninstall
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/khangal/ravel/main/uninstall.sh | sh
+```
+
+This removes the skill and the reminder from Claude Code and Codex, and then the program. Your tasks, ideas and linked projects stay, and it prints where they are. If you installed Ravel with Rust, run `ravel setup --remove && cargo uninstall ravel` instead.
+
 ## Start development
 
 Open this folder in Codex or Claude Code. Use this prompt for the next session.
@@ -154,6 +172,7 @@ Open this folder in Codex or Claude Code. Use this prompt for the next session.
 - [ROADMAP.md](ROADMAP.md) lists acceptance tests in implementation order.
 - [integrations/README.md](integrations/README.md) explains the agent handoff.
 - [fixtures/README.md](fixtures/README.md) gives a reproducible test scenario.
+- [docs](docs) is the website: plain files that GitHub Pages serves, with nothing to build.
 
 ## Design choices
 

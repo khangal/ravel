@@ -1,9 +1,9 @@
 [package]
 name = "ravel"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Remember deferred work and bring it back in the next coding session"
+description = "Keep suggestions and deferred work from coding sessions, and decide later"
 license = "MIT"
 repository = "https://github.com/khangal/ravel"
 publish = false

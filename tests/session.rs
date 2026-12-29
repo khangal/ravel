@@ -270,7 +270,7 @@ fn resume_opens_the_conversation_in_a_terminal() {
 fn a_person_can_read_an_item() {
     let atlas = Atlas::new();
     let input = json!({
-        "kind": "follow_up", "title": "Check \u{1f41f}", "next": "read the log",
+        "kind": "task", "title": "Check \u{1f41f}", "next": "read the log",
         "waiting_on": "Bob", "body": "First line.\n\n- a list",
     });
     let args = ["capture", "--json"];
@@ -282,7 +282,7 @@ fn a_person_can_read_an_item() {
         out.stdout,
         format!(
             "{name}  Check \u{1f41f}\n\n  \
-             kind        follow_up\n  \
+             kind        task\n  \
              status      open\n  \
              next        read the log\n  \
              waiting_on  Bob\n  \

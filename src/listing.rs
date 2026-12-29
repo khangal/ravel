@@ -1,4 +1,4 @@
-//! Every open item in one project, due or not, every idea and every closed item.
+//! The tasks and the ideas of one project, open or closed.
 
 use std::cmp::Reverse;
 
@@ -7,8 +7,9 @@ use jiff::tz::TimeZone;
 use serde::Serialize;
 
 use crate::briefing::{Entry, due, shorten};
+use crate::change::Closing;
 use crate::record::{Item, Kind, Status};
-use crate::text::{detail, item_line, line, marked, printable};
+use crate::text::{detail, item_line, line, printable};
 use crate::waiting::Waits;
 
 /// Open items split by when they come up, each group in display order.
@@ -88,6 +89,21 @@ impl<'a> Listing<'a> {
         }
     }
 
+    /// Only what is due, and how much waits without a day to check again.
+    pub fn due_text(&self) -> String {
+        let place = format!("{} on {}", self.project, self.as_of);
+        let mut out = match self.due.len() {
+            0 => format!("Nothing due in {place}\n"),
+            n => format!("{n} due in {place}\n\n"),
+        };
+        let line = |item: &&Item| item_line(self.project, item, self.waits);
+        out.extend(self.due.iter().map(line));
+        if !self.waiting.is_empty() {
+            out += &format!("\nWaiting without a date: {}\n", self.waiting.len());
+        }
+        out
+    }
+
     pub fn text(&self) -> String {
         let groups = [
             ("Due", &self.due),
@@ -97,7 +113,7 @@ impl<'a> Listing<'a> {
         ];
         let open: usize = groups.iter().map(|(_, items)| items.len()).sum();
         if open == 0 {
-            return format!("Nothing open in {}\n", self.project);
+            return format!("No open tasks in {}\n", self.project);
         }
         let mut out = format!(
             "{open} open in {}, {} due on {}\n",
@@ -171,12 +187,14 @@ impl<'a> Ideas<'a> {
     }
 }
 
-/// Closed items, the most recently closed first.
+/// Finished tasks or dropped ideas, the most recently closed first.
 #[derive(Serialize)]
 pub struct Closed<'a> {
     project: &'a str,
     as_of: Date,
     items: Vec<ClosedRow>,
+    #[serde(skip)]
+    closing: Closing,
 }
 
 #[derive(Serialize)]
@@ -189,10 +207,17 @@ struct ClosedRow {
 }
 
 impl<'a> Closed<'a> {
-    pub fn new(project: &'a str, items: &[Item], today: Date, tz: &TimeZone) -> Self {
+    pub fn new(
+        project: &'a str,
+        items: &[Item],
+        closing: Closing,
+        today: Date,
+        tz: &TimeZone,
+    ) -> Self {
         let mut closed: Vec<_> = items
             .iter()
             .filter(|item| item.status == Status::Done)
+            .filter(|item| Closing::of(item.content.kind) == closing)
             .collect();
         closed.sort_by_key(|item| Reverse((item.completed, item.created, &item.id)));
         let row = |item: &Item| ClosedRow {
@@ -206,21 +231,25 @@ impl<'a> Closed<'a> {
             project,
             as_of: today,
             items: closed.into_iter().map(row).collect(),
+            closing,
         }
     }
 
     pub fn text(&self) -> String {
+        let (none, word) = match self.closing {
+            Closing::Done => ("finished tasks", "done"),
+            Closing::Dropped => ("dropped ideas", "dropped"),
+        };
         if self.items.is_empty() {
-            return format!("Nothing closed in {}\n", self.project);
+            return format!("No {none} in {}\n", self.project);
         }
-        let mut out = format!("{} closed in {}\n\n", self.items.len(), self.project);
+        let mut out = format!("{} {word} in {}\n\n", self.items.len(), self.project);
         for row in &self.items {
             let when = match row.completed_on {
                 Some(date) => date.to_string(),
                 None => "no date".to_owned(),
             };
-            let title = marked(row.entry.kind, &row.entry.title);
-            out += &line(&when, &row.entry.reference, &title);
+            out += &line(&when, &row.entry.reference, &row.entry.title);
             if let Some(outcome) = &row.outcome {
                 let first = outcome.lines().next().unwrap_or_default();
                 let more = if first.len() < outcome.len() {

@@ -47,11 +47,8 @@ fn deepest_binding_wins_by_path_component() {
     home.project("outer");
     let inner = home.dir("dev/outer/packages/inner");
     assert_eq!(home.ravel(&inner, &["init", "inner"], "").code, 0);
-    let project = |dir: &str| {
-        home.ravel(&home.dir(dir), &["context", "--json"], "")
-            .json()["project"]
-            .clone()
-    };
+    let project =
+        |dir: &str| home.ravel(&home.dir(dir), &["due", "--json"], "").json()["project"].clone();
     assert_eq!(project("dev/outer/src"), "outer");
     assert_eq!(project("dev/outer/packages/inner/src"), "inner");
     assert_eq!(
@@ -68,7 +65,7 @@ fn a_symlinked_checkout_is_the_same_checkout() {
     let link = home.home().join("shortcut");
     symlink(&atlas, &link).unwrap();
     assert_eq!(
-        home.ravel(&link, &["context", "--json"], "").json()["project"],
+        home.ravel(&link, &["due", "--json"], "").json()["project"],
         "atlas"
     );
 }
@@ -103,12 +100,8 @@ fn slugs_cannot_escape_the_store() {
     ] {
         home.ravel(&dir, &["init", "--", slug], "")
             .fails(2, "not a valid project slug");
-        home.ravel(
-            &dir,
-            &["context", "--json", &format!("--project={slug}")],
-            "",
-        )
-        .fails(2, "");
+        home.ravel(&dir, &["due", "--json", &format!("--project={slug}")], "")
+            .fails(2, "");
     }
     assert!(!home.data().exists());
 }
@@ -120,7 +113,7 @@ fn without_a_project_only_context_answers() {
     let context = home.ravel_at(
         "2026-12-30T09:00:00+08:00[Asia/Ulaanbaatar]",
         &dir,
-        &["context", "--json"],
+        &["due", "--json"],
     );
     assert_eq!(
         context.json(),
@@ -144,7 +137,7 @@ fn explicit_project_needs_no_binding() {
         .ravel(&dir, &["show", FIXTURE_ID, "--json", "-p", "atlas"], "")
         .json();
     assert_eq!(shown["project"], "atlas");
-    home.ravel(&dir, &["context", "--json", "-p", "nope"], "")
+    home.ravel(&dir, &["due", "--json", "-p", "nope"], "")
         .fails(2, "no project named nope");
 }
 
@@ -153,7 +146,7 @@ fn a_bound_project_missing_from_the_store_is_not_an_empty_briefing() {
     let home = TestHome::with_fixtures();
     let atlas = home.home().join("dev/atlas");
     fs::remove_dir_all(home.data()).unwrap();
-    home.ravel(&atlas, &["context", "--json"], "")
+    home.ravel(&atlas, &["due", "--json"], "")
         .fails(1, "ravel init atlas");
 }
 
@@ -186,7 +179,7 @@ fn config_problems_are_reported() {
     let config = home.config().join("config.toml");
     let with = |text: &str| {
         fs::write(&config, text).unwrap();
-        home.ravel(&atlas, &["context", "--json"], "")
+        home.ravel(&atlas, &["due", "--json"], "")
     };
     with("version = 2\n").fails(1, "version must be 1");
     with("not toml").fails(1, "invalid config");
@@ -215,7 +208,7 @@ fn symlinks_cannot_lead_out_of_the_store() {
         .fails(1, "not a regular file");
     home.ravel(&atlas, &["done", FIXTURE_ID, "--json"], "")
         .fails(1, "not a regular file");
-    home.ravel(&atlas, &["context", "--json"], "")
+    home.ravel(&atlas, &["due", "--json"], "")
         .fails(1, "not a regular file");
 
     let items = home.items("atlas");

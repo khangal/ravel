@@ -49,7 +49,7 @@ fn an_idea_is_saved_without_quotes_or_json() {
         out.stdout
     );
 
-    let listed = home.ravel(&dir, &["idea", "--json"], "").json();
+    let listed = home.ravel(&dir, &["ideas", "--json"], "").json();
     let reference = listed["items"][0]["ref"].as_str().unwrap();
     let shown = home.ravel(&dir, &["show", reference, "--json"], "").json();
     assert_eq!(shown["kind"], "idea");
@@ -71,11 +71,7 @@ fn an_agent_saves_an_idea_with_its_notes() {
 #[test]
 fn the_pile_is_listed_newest_first_and_holds_only_open_ideas() {
     let (home, dir) = atlas();
-    task(
-        &home,
-        &dir,
-        json!({"kind": "follow_up", "title": "Real work"}),
-    );
+    task(&home, &dir, json!({"kind": "task", "title": "Real work"}));
     for (n, created, status, title) in [
         (1, "2026-12-01T00:00:00Z", "open", "Oldest"),
         (2, "2026-12-29T20:00:00Z", "open", "Newest"),
@@ -88,7 +84,7 @@ fn the_pile_is_listed_newest_first_and_holds_only_open_ideas() {
         home.write_item("atlas", &id, &text);
     }
 
-    let listed = home.ravel_at(NOW, &dir, &["idea", "--json"]).json();
+    let listed = home.ravel_at(NOW, &dir, &["ideas", "--json"]).json();
     assert_eq!(listed["project"], "atlas");
     assert_eq!(listed["as_of"], "2026-12-30");
     assert_eq!(titles(&listed), ["Newest", "Oldest"]);
@@ -96,19 +92,17 @@ fn the_pile_is_listed_newest_first_and_holds_only_open_ideas() {
     assert_eq!(listed["items"][0]["created_on"], "2026-12-30");
     assert_eq!(listed["items"][0]["ref"], "ATLAS-0002");
 
-    let text = home.ravel_at(NOW, &dir, &["idea"]).stdout;
+    let text = home.ravel_at(NOW, &dir, &["ideas"]).stdout;
     assert_eq!(
         text,
         "2 ideas in atlas\n\n  2026-12-30  ATLAS-0002  Newest\n  2026-12-01  ATLAS-0001  Oldest\n"
     );
-    // Both names work, because both get typed.
-    assert_eq!(home.ravel_at(NOW, &dir, &["ideas"]).stdout, text);
 }
 
 #[test]
 fn an_empty_pile_says_how_to_start_one() {
     let (home, dir) = atlas();
-    let out = home.ravel(&dir, &["idea"], "");
+    let out = home.ravel(&dir, &["ideas"], "");
     assert_eq!(out.code, 0);
     assert_eq!(
         out.stdout,
@@ -121,19 +115,17 @@ fn nothing_brings_an_idea_up_however_old_it_is() {
     let (home, dir) = atlas();
     idea(&home, &dir, "Add dark mode");
 
-    let context = home
-        .ravel_at(MUCH_LATER, &dir, &["context", "--json"])
-        .json();
+    let context = home.ravel_at(MUCH_LATER, &dir, &["due", "--json"]).json();
     assert_eq!(context["items"], json!([]));
     assert_eq!(context["omitted"], 0);
     assert_eq!(context["waiting"], 0);
 
-    let review = home.ravel_at(MUCH_LATER, &dir, &["review", "--all", "--json"]);
+    let review = home.ravel_at(MUCH_LATER, &dir, &["due", "--all", "--json"]);
     assert_eq!(review.json()["items"], json!([]));
 
-    let list = home.ravel_at(MUCH_LATER, &dir, &["list"]).stdout;
-    assert_eq!(list, "Nothing open in atlas\n");
-    let list = home.ravel_at(MUCH_LATER, &dir, &["list", "--json"]).json();
+    let list = home.ravel_at(MUCH_LATER, &dir, &["tasks"]).stdout;
+    assert_eq!(list, "No open tasks in atlas\n");
+    let list = home.ravel_at(MUCH_LATER, &dir, &["tasks", "--json"]).json();
     assert_eq!(list["items"], json!([]));
 
     let projects = home.ravel_at(MUCH_LATER, &dir, &["projects", "--json"]);
@@ -150,22 +142,18 @@ fn search_finds_ideas_and_marks_them() {
     let (home, dir) = atlas();
     let open = idea(&home, &dir, "Add dark mode");
     let dropped = idea(&home, &dir, "Dark icons");
-    let done = home.ravel(
+    let closed = home.ravel(
         &dir,
-        &["done", &dropped, "--json", "--outcome", "Not worth it"],
+        &["drop", &dropped, "--json", "--reason", "Not worth it"],
         "",
     );
-    assert_eq!(done.json()["status"], "done");
-    let work = task(
-        &home,
-        &dir,
-        json!({"kind": "follow_up", "title": "Dark footer"}),
-    );
+    assert_eq!(closed.json()["status"], "done");
+    let work = task(&home, &dir, json!({"kind": "task", "title": "Dark footer"}));
 
     let text = home.ravel(&dir, &["search", "dark"], "").stdout;
     for line in [
         format!("  open        {open}  Add dark mode (idea)\n"),
-        format!("  done        {dropped}  Dark icons (idea)\n"),
+        format!("  dropped     {dropped}  Dark icons (idea)\n"),
         format!("  open        {work}  Dark footer\n"),
     ] {
         assert!(text.contains(&line), "{line:?} not in {text}");
@@ -175,38 +163,37 @@ fn search_finds_ideas_and_marks_them() {
     let ideas = rows.iter().filter(|item| item["kind"] == "idea");
     assert_eq!((rows.len(), ideas.count()), (3, 2));
 
-    // A dropped idea was closed too, but it was never work.
-    let closed = home.ravel(&dir, &["list", "--done"], "").stdout;
-    assert!(closed.contains("Dark icons (idea)\n"), "{closed}");
-    assert!(closed.contains("Not worth it"), "{closed}");
+    // It is closed, but it was never work.
+    let finished = home.ravel(&dir, &["tasks", "--done"], "").stdout;
+    assert_eq!(finished, "No finished tasks in atlas\n");
 }
 
 #[test]
 fn deciding_on_an_idea_makes_it_a_task_with_the_same_ref() {
     let (home, dir) = atlas();
     let reference = idea(&home, &dir, "Add dark mode");
-    let change = json!({"kind": "follow_up", "review_on": "2027-01-04"});
+    let change = json!({"kind": "task", "review_on": "2027-01-04"});
     let edited = edit(&home, &dir, &reference, change).json();
     assert_eq!(edited["ref"], reference.as_str());
     assert_eq!(edited["changed"], json!(["kind", "review_on"]));
 
-    let listed = home.ravel(&dir, &["list", "--json"], "").json();
+    let listed = home.ravel(&dir, &["tasks", "--json"], "").json();
     assert_eq!(titles(&listed), ["Add dark mode"]);
-    let ideas = home.ravel(&dir, &["idea", "--json"], "").json();
+    let ideas = home.ravel(&dir, &["ideas", "--json"], "").json();
     assert_eq!(ideas["items"], json!([]));
 }
 
 #[test]
 fn a_task_becomes_an_idea_once_its_date_and_wait_are_cleared() {
     let (home, dir) = atlas();
-    let fields = json!({"kind": "follow_up", "title": "Add dark mode", "body": "Bob asked.",
+    let fields = json!({"kind": "task", "title": "Add dark mode", "body": "Bob asked.",
                         "waiting_on": "the redesign", "review_on": "2027-01-04"});
     let reference = task(&home, &dir, fields);
 
     // Dropping them unasked would lose what it waited for.
     edit(&home, &dir, &reference, json!({"kind": "idea"})).fails(2, "clear it with null");
     let change = json!({"kind": "idea", "review_on": null});
-    edit(&home, &dir, &reference, change).fails(2, "waiting_on needs kind follow_up");
+    edit(&home, &dir, &reference, change).fails(2, "waiting_on needs kind task");
 
     let change = json!({"kind": "idea", "review_on": null, "waiting_on": null});
     let edited = edit(&home, &dir, &reference, change).json();
@@ -214,7 +201,7 @@ fn a_task_becomes_an_idea_once_its_date_and_wait_are_cleared() {
         edited["changed"],
         json!(["kind", "waiting_on", "review_on"])
     );
-    let ideas = home.ravel(&dir, &["idea", "--json"], "").json();
+    let ideas = home.ravel(&dir, &["ideas", "--json"], "").json();
     assert_eq!(titles(&ideas), ["Add dark mode"]);
     let shown = home.ravel(&dir, &["show", &reference, "--json"], "").json();
     assert_eq!(shown["body"], "Bob asked.");
@@ -225,7 +212,7 @@ fn an_idea_has_no_date() {
     let (home, dir) = atlas();
     let fields = json!({"kind": "idea", "title": "Add dark mode", "review_on": "2027-01-04"});
     home.ravel(&dir, &["capture", "--json"], &fields.to_string())
-        .fails(2, "review_on needs kind follow_up");
+        .fails(2, "review_on needs kind task");
     assert!(home.item_files("atlas").is_empty());
 }
 

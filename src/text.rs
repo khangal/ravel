@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::change::Closing;
 use crate::record::{Item, Kind, Status};
 use crate::reference;
 use crate::waiting::Waits;
@@ -14,7 +15,7 @@ pub fn item_line(project: &str, item: &Item, waits: &Waits) -> String {
         (Kind::FollowUp, Some(date)) => date.to_string(),
         (Kind::FollowUp, None) if waits.holds(item) => "no date".to_owned(),
         (Kind::FollowUp, None) => "any day".to_owned(),
-        (kind, _) => kind.as_str().to_owned(),
+        (kind, _) => kind.word().to_owned(),
     };
     let mut out = line(&when, &reference::short(project, &item.id), &content.title);
     if let Some(text) = &content.waiting_on {
@@ -46,6 +47,15 @@ pub fn line(when: &str, reference: &str, title: &str) -> String {
     format!("  {when:<10}  {reference}  {}\n", printable(title))
 }
 
+/// An idea that is closed was never done.
+pub fn status_word(status: Status, kind: Kind) -> &'static str {
+    match (status, Closing::of(kind)) {
+        (Status::Open, _) => "open",
+        (Status::Done, Closing::Done) => "done",
+        (Status::Done, Closing::Dropped) => "dropped",
+    }
+}
+
 /// A title among those of other items, where an idea could pass for work.
 pub fn marked(kind: Kind, title: &str) -> String {
     match kind {
@@ -68,13 +78,10 @@ pub fn printable(text: &str) -> String {
 /// What an item holds, by name and in display order.
 pub fn fields(item: &Item) -> [(&'static str, Option<String>); 12] {
     let content = &item.content;
-    let status = match item.status {
-        Status::Open => "open",
-        Status::Done => "done",
-    };
+    let status = status_word(item.status, content.kind);
     [
         ("title", Some(content.title.clone())),
-        ("kind", Some(content.kind.as_str().to_owned())),
+        ("kind", Some(content.kind.word().to_owned())),
         ("status", Some(status.to_owned())),
         ("next", content.next.clone()),
         ("waiting_on", content.waiting_on.clone()),

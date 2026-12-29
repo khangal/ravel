@@ -13,7 +13,7 @@ pub const FIXTURE_ID: &str = "019b1234-aaaa-7000-8000-123456789abc";
 
 /// The example from SPEC.md.
 pub const BLUE: &str = r#"{
-  "kind": "follow_up",
+  "kind": "task",
   "title": "Review blue deployment before removal",
   "body": "Blue is the rollback target. Check green error rates before deciding whether to remove blue.",
   "review_on": "2026-12-30",

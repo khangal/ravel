@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ravel: save what your coding agent suggests, decide later</title>
+<meta name="description" content="Ravel keeps the good suggestions from Claude Code and Codex as tasks or ideas, and brings them back when you want them.">
+<meta property="og:title" content="Ravel">
+<meta property="og:description" content="Save what your coding agent suggests. Decide later.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://khangal.github.io/ravel/">
+<meta property="og:image" content="https://khangal.github.io/ravel/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M5 27C5 8 25 4 25 13S9 21 12 10' stroke='%23d02540'/%3E%3Cpath d='M14 28c0-8 13-6 13-1' stroke='%23e09a00'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/recursive-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="demo.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="name" href="#top">ravel</a>
+  <a href="https://github.com/khangal/ravel">Source on GitHub</a>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div>
+      <h1>Save what your agent suggests. Decide later.</h1>
+      <p>Coding agents like to end their work with a list of things you could do next. Ravel is a small command-line tool that keeps the ones you pick, with the reason, so you can close the session and come back to them when you want.</p>
+      <p class="actions"><a class="button" href="#install">Install Ravel</a> <a href="#pick">See how it works</a></p>
+    </div>
+    <div class="tangle" aria-hidden="true"></div>
+    <i class="pin slim" data-thread="task" style="top:calc(100% - 1rem)"></i><i class="pin slim" data-thread="idea" style="top:calc(100% - 1rem)"></i>
+  </section>
+
+  <section class="scene pick" id="pick">
+    <div class="words">
+      <h2>On Wednesday, your agent hands you a list</h2>
+      <p>Most of it is worth keeping, and none of it is urgent. Say which ones to save, in your own words. Then close the session.</p>
+    </div>
+    <figure class="term">
+      <i class="pin" data-thread="task" style="left:22%;top:0"></i><i class="pin" data-thread="idea" style="left:74%;top:0"></i>
+      <figcaption>Claude Code in ~/dev/atlas</figcaption>
+      <div class="screen">
+        <p class="say">Sign-up works again. While I was in there, I noticed a few more things:</p>
+        <p class="say item gap">1. Cache the thumbnails. Every page load builds them again.</p>
+        <p class="say item">2. Replace the date library. It is no longer maintained.</p>
+        <p class="say item">3. Add a timeout to the mail client. A slow server blocks sign-up.</p>
+        <p class="say item">4. Move image resizing to a worker. Large uploads block the server.</p>
+        <p class="ask gap"><span class="type">Save 1 and 3 in ravel as tasks for Monday, and the rest as ideas.</span></p>
+        <p class="say gap">Saved all four in Ravel.</p>
+        <p class="say gap">Tasks for Monday, January 4</p>
+        <p class="out ref"><b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
+        <p class="out ref"><b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
+        <p class="say gap">Ideas</p>
+        <p class="out ref"><b class="i">ATLAS-9548</b>  Replace the date library</p>
+        <p class="out ref"><b class="i">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+      </div>
+      <i class="pin" data-thread="task" style="left:22%;top:100%"></i><i class="pin" data-thread="idea" style="left:74%;top:100%"></i>
+    </figure>
+  </section>
+
+  <section class="scene kinds">
+    <h2 class="pair"><span>Tasks come back.</span> <span>Ideas wait.</span></h2>
+    <div class="pair">
+      <div class="half">
+        <p><strong>A task</strong> is something you will do. It comes up on the day you choose, or once something else has happened.</p>
+        <figure class="term">
+          <i class="pin" data-thread="task" style="left:86%;top:0"></i>
+          <figcaption>Things you will do</figcaption>
+          <div class="screen">
+            <p class="cmd"><span class="type">ravel tasks</span></p>
+            <p class="out">2 open in atlas, 0 due on 2026-12-30</p>
+            <p class="out gap">Upcoming</p>
+            <p class="out row">2027-01-04  <b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
+            <p class="out row">2027-01-04  <b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
+          </div>
+          <i class="pin" data-thread="task" style="left:45%;top:100%"></i>
+        </figure>
+      </div>
+      <div class="half">
+        <p><strong>An idea</strong> is a maybe. Nothing reminds you of it, however old it gets. You see it when you ask.</p>
+        <figure class="term">
+          <i class="pin" data-thread="idea" style="left:86%;top:0"></i>
+          <figcaption>Things you haven’t decided on</figcaption>
+          <div class="screen">
+            <p class="cmd"><span class="type">ravel ideas</span></p>
+            <p class="out">2 ideas in atlas</p>
+            <p class="out row gap">2026-12-30  <b class="i">ATLAS-9548</b>  Replace the date library</p>
+            <p class="out row">2026-12-30  <b class="i">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+          </div>
+          <i class="pin" data-thread="idea" style="left:66%;top:calc(100% - 2.5rem)"></i>
+        </figure>
+      </div>
+    </div>
+    <i class="pin wide" data-thread="idea" data-to="left" data-loops="4" style="left:79%;top:calc(100% - 2.5rem)"></i>
+  </section>
+
+  <section class="scene monday">
+    <div class="words">
+      <h2>On Monday, the tasks come up</h2>
+      <p>It doesn’t matter which agent you open. When a session starts, Ravel tells it how many items are due, and the agent looks them up. Ravel never starts the work by itself.</p>
+    </div>
+    <div class="stack">
+      <figure class="term">
+        <i class="pin" data-thread="task" style="left:12%;top:0"></i><i class="pin" data-thread="idea" style="left:88%;top:0"></i>
+        <figcaption>Codex in ~/dev/atlas, five days later</figcaption>
+        <div class="screen">
+          <p class="ask"><span class="type">Morning, what's next here?</span></p>
+          <p class="say gap">Two items are due in Ravel:</p>
+          <p class="out ref"><b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
+          <p class="out ref"><b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
+          <p class="ask gap"><span class="type">Do the mail client. And let's do the resizing idea too, once the new server is up.</span></p>
+          <p class="say gap">The mail client now gives up after 5 seconds, and sign-up no longer hangs. I closed ATLAS-TNM4.</p>
+          <p class="say gap">ATLAS-J8N4 is a task now. It waits for the new server.</p>
+        </div>
+        <i class="pin" data-thread="task" style="left:24%;top:100%"></i>
+      </figure>
+      <figure class="term">
+        <i class="pin" data-thread="idea" style="left:86%;top:0"></i>
+        <figcaption>What is left</figcaption>
+        <div class="screen">
+          <p class="cmd"><span class="type">ravel tasks</span></p>
+          <p class="out">2 open in atlas, 1 due on 2027-01-04</p>
+          <p class="out gap">Due</p>
+          <p class="out row">2027-01-04  <b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
+          <p class="out gap">Waiting</p>
+          <p class="out row">no date     <b class="t">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+          <p class="out row deep">waiting for the new server</p>
+          <p class="cmd gap"><span class="type">ravel tasks --done</span></p>
+          <p class="out">1 done in atlas</p>
+          <p class="out row gap">2027-01-04  <b class="t">ATLAS-TNM4</b>  Add a timeout to the mail client</p>
+          <p class="out row deep">Gives up after 5 seconds. Sign-up no longer hangs.</p>
+        </div>
+        <i class="pin" data-thread="task" style="left:8%;top:100%"></i>
+      </figure>
+      <p>The idea became a task and kept its name and notes. Finished work stays on file, with how it ended.</p>
+    </div>
+  </section>
+
+  <section class="scene macs">
+    <div class="lead"><h2>The same items on both your Macs</h2>
+    <p>Ravel has no server and no account. Put its folder in Dropbox, or anything else that syncs folders, and run one command on each Mac.</p></div>
+    <div class="pair">
+      <figure class="term">
+        <i class="pin" data-thread="task" style="left:24%;top:0"></i>
+        <figcaption>The Mac at work</figcaption>
+        <div class="screen">
+          <p class="cmd"><span class="type">ravel store ~/Dropbox/ravel</span></p>
+          <p class="out">Items are now in ~/Dropbox/ravel</p>
+          <p class="out">Copied 4 items.</p>
+          <p class="out">The old folder ~/.local/share/ravel is unchanged and no longer used.</p>
+          <p class="out">On another machine, let the folder sync first, then run ravel store there.</p>
+        </div>
+        <i class="pin" data-thread="task" style="left:50%;top:100%"></i>
+      </figure>
+      <figure class="term">
+        <figcaption>The Mac at home, once Dropbox has synced</figcaption>
+        <div class="screen">
+          <p class="cmd"><span class="type">ravel store ~/Dropbox/ravel</span></p>
+          <p class="out">Items are now in ~/Dropbox/ravel</p>
+          <p class="more">[…]</p>
+          <p class="cmd gap"><span class="type">cd ~/dev/atlas &amp;&amp; ravel init atlas</span></p>
+          <p class="out">Using existing project atlas for /Users/you/dev/atlas</p>
+          <p class="cmd gap"><span class="type">ravel tasks</span></p>
+          <p class="out">2 open in atlas, 1 due on 2027-01-04</p>
+          <p class="out gap">Due</p>
+          <p class="out row">2027-01-04  <b class="t">ATLAS-YM1Z</b>  Cache the thumbnails</p>
+          <p class="out gap">Waiting</p>
+          <p class="out row">no date     <b class="t">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+          <p class="out row deep">waiting for the new server</p>
+        </div>
+      </figure>
+    </div>
+    <div class="hang">
+      <p class="tag"><i class="pin" data-thread="task" data-to="right" style="left:50%;top:0.7rem"></i>~/Dropbox/ravel</p>
+      <i class="pin wide" data-thread="task" data-to="up" style="left:68%;top:-3.5rem"></i><i class="pin wide" data-thread="task" style="left:83%;top:-3.5rem"></i>
+      <p>One plain Markdown file per item. Open, search or back up the folder like any other.</p>
+    </div>
+  </section>
+
+  <section class="scene back">
+    <div class="words">
+      <h2>Weeks later, find out why</h2>
+      <p>A title alone won’t mean much by then. Each item keeps its reason and remembers the conversation it was saved from. On the Mac where that took place, you can open it again and carry on.</p>
+    </div>
+    <figure class="term">
+      <i class="pin" data-thread="task" style="left:72%;top:0"></i>
+      <figcaption>The Mac at work</figcaption>
+      <div class="screen">
+        <p class="cmd"><span class="type">ravel show ATLAS-J8N4</span></p>
+        <p class="out ref"><b class="t">ATLAS-J8N4</b>  Move image resizing to a worker</p>
+        <p class="out row gap">kind        task</p>
+        <p class="out row">status      open</p>
+        <p class="out row">waiting_on  the new server</p>
+        <p class="out row">session     claude 7c1f0a52-3d84-4b6e-9a17-52e08c4d9b31</p>
+        <p class="out gap">Large uploads block the web server while they are resized.</p>
+        <p class="more gap">[…]</p>
+        <p class="cmd gap"><span class="type">ravel resume ATLAS-J8N4</span></p>
+        <p class="out">Reopening the Claude Code conversation in ~/dev/atlas</p>
+      </div>
+      <i class="pin" data-thread="task" style="left:16%;top:100%"></i>
+    </figure>
+  </section>
+
+  <section class="install" id="install">
+    <i class="pin" data-thread="task" data-to="right" data-loops="3" style="left:62%;top:0"></i>
+    <h2>Install Ravel</h2>
+    <ol>
+      <li>
+        <p>Get it. This is for a Mac with Apple silicon.</p>
+        <pre><code>curl -fsSL https://raw.githubusercontent.com/khangal/ravel/main/install.sh | sh</code></pre>
+      </li>
+      <li>
+        <p>Connect Claude Code and Codex. It shows what it will change and asks first.</p>
+        <pre><code>ravel setup</code></pre>
+      </li>
+      <li>
+        <p>Link a project, in its folder.</p>
+        <pre><code>ravel init atlas</code></pre>
+      </li>
+    </ol>
+    <p>In Codex, run <code>/hooks</code> once and trust the new hook. Then name Ravel when you want something kept: “save 2 in ravel as an idea”. Agents leave it alone otherwise.</p>
+    <p>On an Intel Mac or Linux, install it with Rust instead:</p>
+    <pre><code>cargo install --locked --git https://github.com/khangal/ravel</code></pre>
+    <p>If you change your mind, one command <a href="https://github.com/khangal/ravel#uninstall">removes Ravel</a> and leaves your tasks and ideas where they are.</p>
+  </section>
+</main>
+
+<footer>
+  <p>The commands and their output on this page are real, cut only at […]. The conversations are shortened examples.</p>
+  <p><a href="https://github.com/khangal/ravel#readme">Read the full guide</a></p>
+</footer>
+</body>
+</html>

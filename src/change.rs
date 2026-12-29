@@ -155,7 +155,9 @@ impl Edit {
                 .into());
         }
         if !done && self.outcome.is_some() {
-            return Err("this item is still open: give the outcome to ravel done".into());
+            return Err(
+                "this item is still open: give the outcome to ravel done or ravel drop".into(),
+            );
         }
         let mut item = item.clone();
         let content = &mut item.content;
@@ -213,6 +215,46 @@ fn appended(body: &str, text: &str) -> String {
     }
 }
 
+/// How an item ends: a task is done, and an idea is decided against.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Closing {
+    Done,
+    Dropped,
+}
+
+impl Closing {
+    /// The way to close an item of this kind.
+    pub fn of(kind: Kind) -> Self {
+        match kind {
+            Kind::Idea => Self::Dropped,
+            _ => Self::Done,
+        }
+    }
+
+    /// What people call the outcome.
+    pub fn outcome_name(self) -> &'static str {
+        match self {
+            Self::Done => "outcome",
+            Self::Dropped => "reason",
+        }
+    }
+
+    /// Refuse the wrong word, because it would leave the wrong record.
+    pub fn check(self, item: &Item, reference: &str) -> Result<(), String> {
+        let word = item.content.kind.word();
+        match (self, Self::of(item.content.kind)) {
+            (Self::Done, Self::Dropped) => Err(format!(
+                "this is an idea: run ravel drop {reference} if you decided against it, \
+                 or make it a task first if you did it"
+            )),
+            (Self::Dropped, Self::Done) => Err(format!(
+                "only an idea can be dropped, and this has kind {word}: run ravel done {reference}"
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// Close an item. Repeating it keeps the first closing time and outcome.
 pub fn close(item: &Item, now: Timestamp, outcome: Option<&str>) -> Result<Item, String> {
     let mut item = item.clone();
@@ -226,7 +268,7 @@ pub fn close(item: &Item, now: Timestamp, outcome: Option<&str>) -> Result<Item,
     match (outcome, &item.outcome) {
         (Some(new), None) => item.outcome = Some(new.to_owned()),
         (Some(new), Some(old)) if new != old => {
-            return Err("this item is already done with a different outcome: \
+            return Err("this item is already closed with a different outcome: \
                         change it with ravel edit"
                 .into());
         }

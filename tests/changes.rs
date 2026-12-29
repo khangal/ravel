@@ -119,12 +119,12 @@ fn closing_records_when_and_how_it_ended() {
 
     let list = atlas
         .home
-        .ravel_at(WEDNESDAY, &atlas.dir, &["list", "--done", "--json"])
+        .ravel_at(WEDNESDAY, &atlas.dir, &["tasks", "--done", "--json"])
         .json();
     assert_eq!(
         list,
         json!({"project": "atlas", "as_of": "2026-12-30", "items": [{
-            "id": FIXTURE_ID, "ref": REF, "kind": "follow_up",
+            "id": FIXTURE_ID, "ref": REF, "kind": "task",
             "title": "Review blue deployment before removal", "next": null,
             "waiting_on": null, "wait_over": false, "review_on": "2026-12-30",
             "completed_on": "2026-12-30", "outcome": "Removed blue, no errors",
@@ -202,24 +202,24 @@ fn closed_items_are_listed_newest_first() {
     );
     let text = atlas
         .home
-        .ravel_at(WEDNESDAY, &atlas.dir, &["list", "--done"])
+        .ravel_at(WEDNESDAY, &atlas.dir, &["tasks", "--done"])
         .stdout;
     assert_eq!(
         text,
-        "3 closed in atlas\n\n  \
+        "3 done in atlas\n\n  \
          2026-12-29  ATLAS-0003  newer\n              \
          red \u{fffd}[31m flip …\n  \
          2026-12-20  ATLAS-0001  older\n  \
          no date     ATLAS-0002  unknown\n"
     );
     // The open list is unchanged by any of this.
-    let open = atlas.run(&["list", "--json"], "").json();
+    let open = atlas.run(&["tasks", "--json"], "").json();
     assert_eq!(open["items"].as_array().unwrap().len(), 1);
 
     let empty = atlas.home.project("empty");
     assert_eq!(
-        atlas.home.ravel(&empty, &["list", "--done"], "").stdout,
-        "Nothing closed in empty\n"
+        atlas.home.ravel(&empty, &["tasks", "--done"], "").stdout,
+        "No finished tasks in empty\n"
     );
 }
 
@@ -337,20 +337,20 @@ fn text_can_be_appended_or_replaced() {
 }
 
 #[test]
-fn a_loose_note_can_become_a_dated_follow_up() {
+fn a_loose_note_can_become_a_dated_task() {
     let atlas = Atlas::new();
     let saved = atlas
         .run(&["capture", "--json"], r#"{"title": "migration risk"}"#)
         .json();
     let reference = saved["ref"].as_str().unwrap();
     let edit = |change: Value| atlas.run(&["edit", reference, "--json"], &change.to_string());
-    edit(json!({"review_on": "2026-12-30"})).fails(2, "kind follow_up");
-    edit(json!({"kind": "follow_up", "review_on": "2026-12-30"})).json();
-    edit(json!({"kind": "inbox"})).fails(2, "kind follow_up");
+    edit(json!({"review_on": "2026-12-30"})).fails(2, "kind task");
+    edit(json!({"kind": "task", "review_on": "2026-12-30"})).json();
+    edit(json!({"kind": "inbox"})).fails(2, "kind task");
 
     let context = atlas
         .home
-        .ravel_at(WEDNESDAY, &atlas.dir, &["context", "--json"])
+        .ravel_at(WEDNESDAY, &atlas.dir, &["due", "--json"])
         .json();
     assert!(
         context["items"]
@@ -374,7 +374,7 @@ fn invalid_edits_are_refused() {
         (json!({"title": " "}), "title is empty"),
         (json!({"title": "two\nlines"}), "single line"),
         (json!({"kind": null}), "kind"),
-        (json!({"kind": "task"}), "unknown variant"),
+        (json!({"kind": "todo"}), "unknown variant"),
         (json!({"review_on": "Monday"}), "YYYY-MM-DD"),
         (json!({"source_url": "ftp://x"}), "http or https"),
         (json!({"body": "a", "append": "b"}), "not both"),
@@ -438,7 +438,7 @@ fn reopening_brings_an_item_back_and_reports_what_it_cleared() {
     let due = |atlas: &Atlas| {
         atlas
             .home
-            .ravel_at(WEDNESDAY, &atlas.dir, &["context", "--json"])
+            .ravel_at(WEDNESDAY, &atlas.dir, &["due", "--json"])
             .json()["items"]
             .as_array()
             .unwrap()

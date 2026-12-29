@@ -95,7 +95,7 @@ fn a_second_machine_joins_the_folder_and_brings_its_own_items() {
             out.stdout
         );
     }
-    let list = |home: &TestHome, dir: &Path| home.ravel(dir, &["list", "--json"], "").json();
+    let list = |home: &TestHome, dir: &Path| home.ravel(dir, &["tasks", "--json"], "").json();
     assert_eq!(list(&first, &one), list(&second, &two));
     assert_eq!(
         list(&first, &one)["items"].as_array().unwrap().len(),
@@ -123,11 +123,11 @@ fn a_missing_folder_is_never_an_empty_list() {
     fs::rename(&folder, home.home().join("away")).unwrap();
 
     for args in [
-        &["context", "--json"][..],
-        &["context", "--json", "-p", "atlas"],
-        &["list"],
+        &["due", "--json"][..],
+        &["due", "--json", "-p", "atlas"],
+        &["tasks"],
         &["projects"],
-        &["review", "--all"],
+        &["due", "--all"],
         &["show", "ATLAS-H6NW", "--json"],
         &["store"],
         &["init", "atlas"],

@@ -130,7 +130,7 @@ fn projects_without_a_folder_here_are_still_listed() {
 #[test]
 fn review_merges_due_items_from_every_project() {
     let home = world();
-    let review = json_at(&home, NOW, &["review", "--all", "--json"]);
+    let review = json_at(&home, NOW, &["due", "--all", "--json"]);
     let found: Vec<_> = review["items"]
         .as_array()
         .unwrap()
@@ -152,7 +152,7 @@ fn review_merges_due_items_from_every_project() {
     assert_eq!(
         review["items"][0],
         json!({
-            "project": "iris", "id": "019b1234-aaaa-7000-8000-000000000005", "ref": "IRIS-0005", "kind": "follow_up",
+            "project": "iris", "id": "019b1234-aaaa-7000-8000-000000000005", "ref": "IRIS-0005", "kind": "task",
             "title": "renew certificate", "next": null, "waiting_on": null, "wait_over": false,
             "review_on": "2026-12-20",
         })
@@ -160,7 +160,7 @@ fn review_merges_due_items_from_every_project() {
 
     // The day before, only what was already due.
     let tuesday = "2026-12-29T23:59:59+08:00[Asia/Ulaanbaatar]";
-    let titles = json_at(&home, tuesday, &["review", "--all", "--json"]);
+    let titles = json_at(&home, tuesday, &["due", "--all", "--json"]);
     assert!(!titles.to_string().contains("check error rate"));
 }
 
@@ -178,13 +178,11 @@ fn review_text_groups_by_project_and_is_not_capped() {
             &format!("undated {n}"),
         );
     }
-    let review = json_at(&home, NOW, &["review", "--all", "--json"]);
+    let review = json_at(&home, NOW, &["due", "--all", "--json"]);
     assert_eq!(review["items"].as_array().unwrap().len(), 5);
     assert_eq!(review["omitted"], 8);
 
-    let text = home
-        .ravel_at(NOW, Path::new("/"), &["review", "--all"])
-        .stdout;
+    let text = home.ravel_at(NOW, Path::new("/"), &["due", "--all"]).stdout;
     assert!(
         text.starts_with(
             "13 due on 2026-12-30\n\n\
@@ -211,13 +209,10 @@ fn nothing_to_show_is_said_plainly() {
     );
     assert!(run(&["projects"]).stdout.starts_with("No projects yet"));
     assert_eq!(
-        run(&["review", "--all", "--json"]).json(),
+        run(&["due", "--all", "--json"]).json(),
         json!({"as_of": "2026-12-30", "items": [], "omitted": 0, "waiting": 0, "unreadable": []})
     );
-    assert_eq!(
-        run(&["review", "--all"]).stdout,
-        "Nothing due on 2026-12-30\n"
-    );
+    assert_eq!(run(&["due", "--all"]).stdout, "Nothing due on 2026-12-30\n");
     assert!(
         !home.data().exists() && !home.config().exists(),
         "looking creates nothing"
@@ -233,7 +228,7 @@ fn a_broken_project_is_named_and_does_not_hide_the_others() {
     fs::write(home.data().join("projects/.DS_Store"), "junk").unwrap();
     let names = json!(["atlas", "half-synced", "quiet"]);
 
-    let review = home.ravel_at(NOW, Path::new("/"), &["review", "--all", "--json"]);
+    let review = home.ravel_at(NOW, Path::new("/"), &["due", "--all", "--json"]);
     assert_eq!(review.json()["unreadable"], names);
     assert_eq!(review.json()["items"][0]["title"], "renew certificate");
     for detail in ["notes.md", "half-synced", "quiet"] {
@@ -246,7 +241,7 @@ fn a_broken_project_is_named_and_does_not_hide_the_others() {
     let listed = json_at(&home, NOW, &["projects", "--json"]);
     assert_eq!(listed["unreadable"], names);
     assert_eq!(listed["projects"].as_array().unwrap().len(), 1);
-    for args in [&["projects"][..], &["review", "--all"]] {
+    for args in [&["projects"][..], &["due", "--all"]] {
         let text = home.ravel_at(NOW, Path::new("/"), args).stdout;
         assert!(
             text.ends_with("\nCould not read: atlas, half-synced, quiet\n"),
@@ -268,9 +263,7 @@ fn stored_titles_cannot_control_the_terminal() {
         "",
         "red \u{1b}[31m bell \u{7} flip \u{202e}txt",
     );
-    let text = home
-        .ravel_at(NOW, Path::new("/"), &["review", "--all"])
-        .stdout;
+    let text = home.ravel_at(NOW, Path::new("/"), &["due", "--all"]).stdout;
     assert!(
         text.contains("red \u{fffd}[31m bell \u{fffd} flip \u{fffd}txt"),
         "{text:?}"
@@ -283,7 +276,7 @@ fn review_across_projects_must_be_asked_for() {
     home.ravel(&home.home(), &["review", "--json"], "")
         .fails(2, "--all");
     let atlas = home.home().join("dev/atlas");
-    let context = home.ravel_at(NOW, &atlas, &["context", "--json"]).json();
+    let context = home.ravel_at(NOW, &atlas, &["due", "--json"]).json();
     assert!(!context.to_string().contains("renew certificate"));
     assert_eq!(
         context["items"][0].get("project"),
@@ -307,7 +300,7 @@ fn list_shows_every_open_item_in_one_project() {
     let atlas = home.home().join("dev/atlas/src");
     fs::create_dir(&atlas).unwrap();
 
-    let list = home.ravel_at(NOW, &atlas, &["list", "--json"]).json();
+    let list = home.ravel_at(NOW, &atlas, &["tasks", "--json"]).json();
     assert_eq!(
         (&list["project"], &list["as_of"]),
         (&json!("atlas"), &json!("2026-12-30"))
@@ -328,13 +321,13 @@ fn list_shows_every_open_item_in_one_project() {
     assert_eq!(
         list["items"][1],
         json!({
-            "id": "019b1234-aaaa-7000-8000-000000000007", "ref": "ATLAS-0007", "kind": "follow_up",
+            "id": "019b1234-aaaa-7000-8000-000000000007", "ref": "ATLAS-0007", "kind": "task",
             "title": "sooner", "next": null, "waiting_on": null, "wait_over": false,
             "review_on": "2027-01-02", "due": false,
         })
     );
 
-    let text = home.ravel_at(NOW, &atlas, &["list"]).stdout;
+    let text = home.ravel_at(NOW, &atlas, &["tasks"]).stdout;
     assert_eq!(
         text,
         "4 open in atlas, 1 due on 2026-12-30\n\n\
@@ -374,7 +367,7 @@ fn list_is_complete_and_agrees_with_the_project_counts() {
     );
     item(&home, "quiet", 51, "inbox", "open", "", "old remark");
     let run = |args: &[&str]| home.ravel_at(NOW, Path::new("/"), args);
-    let list = run(&["list", "--json", "-p", "quiet"]).json();
+    let list = run(&["tasks", "--json", "-p", "quiet"]).json();
     let items = list["items"].as_array().unwrap();
     let quiet = &run(&["projects", "--json"]).json()["projects"][2];
     assert_eq!(items.len(), 37);
@@ -384,7 +377,7 @@ fn list_is_complete_and_agrees_with_the_project_counts() {
         items.iter().filter(|i| i["due"] == true).count()
     );
     assert_eq!(
-        run(&["list", "-p", "quiet"])
+        run(&["tasks", "-p", "quiet"])
             .stdout
             .matches("  QUIET-")
             .count(),
@@ -396,15 +389,15 @@ fn list_is_complete_and_agrees_with_the_project_counts() {
 fn list_fails_like_the_other_project_commands() {
     let home = world();
     let run = |args: &[&str]| home.ravel_at(NOW, Path::new("/"), args);
-    run(&["list"]).fails(2, "no project is bound");
-    run(&["list", "-p", "nope"]).fails(2, "no project named nope");
+    run(&["tasks"]).fails(2, "no project is bound");
+    run(&["tasks", "-p", "nope"]).fails(2, "no project named nope");
 
     home.write_item("quiet", "notes", "broken");
-    run(&["list", "-p", "quiet"]).fails(1, "notes.md");
+    run(&["tasks", "-p", "quiet"]).fails(1, "notes.md");
     fs::remove_file(home.items("quiet").join("notes.md")).unwrap();
     assert_eq!(
-        run(&["list", "-p", "quiet"]).stdout,
-        "Nothing open in quiet\n"
+        run(&["tasks", "-p", "quiet"]).stdout,
+        "No open tasks in quiet\n"
     );
 
     item(
@@ -417,7 +410,7 @@ fn list_fails_like_the_other_project_commands() {
         "bell \u{7}",
     );
     assert!(
-        run(&["list", "-p", "quiet"])
+        run(&["tasks", "-p", "quiet"])
             .stdout
             .contains("bell \u{fffd}")
     );
