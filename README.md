@@ -81,6 +81,21 @@ Often you don't know the day, only what has to happen first. Say “save in rave
 - If it waits for another item, such as ATLAS-K7Q2, it comes back by itself when that one is done.
 - For a deploy or a person, say when it has happened, as in “2.4 is out, update ravel”. You can also give a day to check again.
 
+### Ask someone else
+
+```sh
+ravel share ATLAS-K7Q2 | pbcopy    # then paste it into Discord or another chat
+```
+
+This copies the title, the notes and the link, without your next step, dates or session. Read it before you paste it, because notes can name servers or files. Ravel sends nothing itself.
+
+Add a name to let the item wait for that person, and a day to bring it up again if you hear nothing:
+
+```sh
+ravel share ATLAS-K7Q2 --to Bob --review-on 2027-01-04 | pbcopy
+ravel search Bob                   # what you gave to Bob
+```
+
 ### Back to the conversation
 
 An item saved by Claude Code or Codex remembers the conversation it came from. To continue there, with everything that was said:

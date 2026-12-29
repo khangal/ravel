@@ -18,6 +18,7 @@ mod rewrite;
 mod search;
 mod session;
 mod setup;
+mod share;
 mod store;
 mod text;
 mod waiting;
@@ -139,6 +140,22 @@ enum Command {
         /// Print one JSON object instead of text
         #[arg(long)]
         json: bool,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
+    },
+    /// Print an item as a message for someone else, to paste into a chat
+    #[command(after_help = "To copy it on a Mac: ravel share ATLAS-K7Q2 | pbcopy")]
+    Share {
+        /// ATLAS-K7Q2, K7Q2 in the current project, or a full ID
+        #[arg(value_name = "REF")]
+        reference: String,
+        /// Who gets it. The item then waits for them, and its notes say so
+        #[arg(long, value_name = "NAME")]
+        to: Option<String>,
+        /// The day to bring it up again if there is no answer, YYYY-MM-DD
+        #[arg(long, value_name = "DATE", requires = "to")]
+        review_on: Option<String>,
         /// Use this project instead of the current directory's
         #[arg(short, long, value_name = "SLUG")]
         project: Option<String>,
@@ -345,6 +362,21 @@ fn execute(
                 return Ok(show_text(&project, &item));
             }
             full(&project, &item)
+        }
+        Command::Share {
+            reference,
+            to,
+            review_on,
+            project,
+        } => {
+            let scope = Scope {
+                json: false,
+                project,
+            };
+            let (project, id) = locate(env, &reference, scope, warnings)?;
+            let item = project.get(&id)?;
+            let (to, review_on) = (to.as_deref(), review_on.as_deref());
+            return share(env, &project, &item, to, review_on, warnings);
         }
         Command::Resume { reference, project } => {
             let scope = Scope {
@@ -839,6 +871,51 @@ fn show_text(project: &Project, item: &Item) -> String {
         out += &format!("\nTo reopen the conversation it came from, run: ravel resume {name}\n");
     }
     out
+}
+
+/// Print the message. With a name, the item waits for that person from now on.
+fn share(
+    env: &Env,
+    project: &Project,
+    item: &Item,
+    to: Option<&str>,
+    review_on: Option<&str>,
+    warnings: &mut Vec<String>,
+) -> Result<String> {
+    let text = share::message(item);
+    if let Some(name) = to {
+        let name = record::check_line("--to", name).map_err(Error::Invalid)?;
+        let today = env.now.date();
+        let mut change = json!({"waiting_on": name});
+        if let Some(note) = share::note(item, &name, today) {
+            change["append"] = json!(note);
+        }
+        if let Some(date) = review_on {
+            change["review_on"] = json!(date);
+        }
+        // The same checks as for an edit by hand.
+        edit(env, project, &item.id, &mut change.to_string().as_bytes())?;
+        let item = project.get(&item.id)?;
+        let reference = reference::short(&project.slug, &item.id);
+        let returns = match item.content.review_on {
+            Some(date) if date > today => format!("and comes back on {date}"),
+            Some(date) => {
+                format!("but is still due since {date}: add --review-on with a later day")
+            }
+            None => "with no day to check again: add --review-on to set one".to_owned(),
+        };
+        // Not a warning. On stderr, because stdout goes to the clipboard.
+        eprintln!("ravel: {reference} now waits for {name}, {returns}");
+    }
+    let length = text.trim_end().chars().count();
+    if length > share::CHAT_LIMIT {
+        warnings.push(format!(
+            "this is {length} characters long, and Discord takes {} in one message, \
+             so split or shorten it",
+            share::CHAT_LIMIT
+        ));
+    }
+    Ok(text)
 }
 
 /// Hand the terminal to the agent, or show the item if that is not possible.

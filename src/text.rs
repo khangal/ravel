@@ -117,7 +117,11 @@ pub fn block(indent: usize, text: &str) -> String {
     text.lines()
         .map(|line| match line.trim().is_empty() {
             true => "\n".to_owned(),
-            false => format!("{:indent$}{}\n", "", printable(line)),
+            false => {
+                // Tabs are harmless, and notes with code need them.
+                let line: Vec<_> = line.split('\t').map(printable).collect();
+                format!("{:indent$}{}\n", "", line.join("\t"))
+            }
         })
         .collect()
 }

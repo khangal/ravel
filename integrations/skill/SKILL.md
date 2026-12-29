@@ -18,6 +18,7 @@ Use Ravel only when the user names it or uses a ref. Do not save something to Ra
 - What is open or planned: `ravel list --json`. What was finished: `ravel list --done --json`.
 - Find an item: `ravel search WORDS --json`. An item must hold every word, so one or two distinctive words find more. Closed items are included.
 - The conversation an item came from: if show has a session, tell the user to run `ravel resume ATLAS-K7Q2` in a terminal. Do not run it yourself, because it opens a new agent.
+- To hand an item to someone: `ravel share ATLAS-K7Q2` prints the text to paste. Give it to the user, who sends it. For a question, write a short message from the notes instead. When the user says who got it, run `ravel share ATLAS-K7Q2 --to NAME`, with `--review-on` if they name a day to check again. The item then waits for that person.
 - Other projects: `ravel projects --json`, `ravel review --all --json` and `ravel search WORDS --all --json`, only when the user asks beyond this project.
 
 If no project is linked to the folder, say so and offer `ravel init NAME`. Never pick another project instead.
@@ -38,13 +39,14 @@ ravel capture --json <<'JSON'
 JSON
 ```
 
+- **title** names the task or the decision, not whom to ask: “Decide whether to keep the old audit logs”, not “Ask Bob about the audit logs”. Whom to ask goes into next, and into waiting_on once they were asked.
 - **kind** is follow_up for an action or check, decision for a choice and its reason, reference for a link, and inbox for a loose remark. Only a follow_up takes review_on or waiting_on.
 - **review_on** is the first day to bring it up. Resolve words like “in two days” with the local date. Never guess a date.
 - **waiting_on** is what has to happen first, such as a deploy, an approval or another item. For another Ravel item, give only its ref. Ravel then brings this one back when that one is done. Add review_on only if the user names a day to check again.
 - **next** is the very next step, for when the title does not already say it.
 - **source_url** is a related issue or page.
 - **key** makes a retry of the same request safe.
-- **body** must make sense without this conversation. Keep the reason and conditions. Name files by their path in the repository. Put what was checked under “Verified”, with how and when, and what is only suspected under “Assumed”.
+- **body** must make sense without this conversation, also to a colleague, because it may be handed over. Keep the reason and conditions. Do not write “the user”. Say what another item is about instead of giving only its ref. Name files by their path in the repository. Put what was checked under “Verified”, with how and when, and what is only suspected under “Assumed”.
 
 ```sh
 ravel capture --json <<'JSON'

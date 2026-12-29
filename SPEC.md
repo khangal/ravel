@@ -89,6 +89,7 @@ Normalize before writing or comparing. Trim the title, next and waiting_on. Conv
 | 3 | list [--json] | List every open item in the project, due or not |
 | 3 | list --done [--json] | List every closed item in the project, newest first |
 | 3 | edit REF --json | Read the fields to change on stdin and return id, ref, status, waiting_on, review_on and changed |
+| 3 | share REF [--to NAME] [--review-on DATE] | Print the item as a message for someone else, and with a name let it wait for them |
 | 3 | resume REF | Reopen the conversation the item was saved from, or show the item |
 | 3 | reopen REF --json | Open a closed item again and return id, ref, status, review_on and cleared |
 | 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
@@ -108,6 +109,12 @@ Init prints a short confirmation that says whether it created the project or joi
 ## Changing a saved item
 
 Edit reads one JSON object of at most 1 MiB holding only the fields to change: title, kind, body, append, next, waiting_on, review_on, source_url, session and outcome. Null clears a field, except title and kind. Append adds a paragraph to the body and does nothing if the body already ends with it, so a retry is safe. Body replaces the whole text. Reject unknown fields, an object with nothing to change, and body together with append. The capture rules apply to every value. A new date or waiting_on needs an open item, and an outcome needs a closed one. The id, ref, key and created time never change. Changed names the fields that differ. An edit keeps no copy of the old value.
+
+### Handing an item to someone
+
+Share prints the title in bold, the body and the source_url as Markdown, for pasting into a chat. Leave out everything else, such as next, waiting_on, dates, the ref and the session, because it is for whoever keeps the item. Print the whole text, and say on stderr when it is longer than the 2,000 characters that Discord takes in one message. Ravel never sends anything, and sharing without a name changes nothing in the item.
+
+With --to, also set waiting_on to the name and add the paragraph “Shared with NAME on DATE.” to the body, plus what the item waited for before, if anything. Do not add it twice on one day. Set review_on only when --review-on is given and never drop an existing date. The rules of edit apply, and nothing is printed or changed if they fail. Say on stderr whom the item waits for and when it comes back, or that nothing will bring it back. Leave these paragraphs out of later messages. There is no list of names.
 
 ### The conversation behind an item
 
