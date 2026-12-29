@@ -100,7 +100,7 @@ pub fn due<'a>(
                     inbox.push((project, item));
                 }
             }
-            _ => {}
+            (Kind::FollowUp | Kind::Reference | Kind::Decision | Kind::Idea, _) => {}
         }
     }
     dated.sort_by_key(|(_, item)| (item.content.review_on, &item.id));

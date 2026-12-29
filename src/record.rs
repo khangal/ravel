@@ -16,6 +16,8 @@ pub enum Kind {
     Inbox,
     Reference,
     Decision,
+    /// Something that nobody has decided to do. Shown only on request.
+    Idea,
 }
 
 impl Kind {
@@ -25,6 +27,7 @@ impl Kind {
             Self::Inbox => "inbox",
             Self::Reference => "reference",
             Self::Decision => "decision",
+            Self::Idea => "idea",
         }
     }
 }
@@ -268,6 +271,11 @@ impl Item {
         out
     }
 
+    /// Open, and more than an idea.
+    pub fn is_open_work(&self) -> bool {
+        self.status == Status::Open && self.content.kind != Kind::Idea
+    }
+
     /// Equal apart from the line endings of the body.
     pub fn same_as(&self, other: &Self) -> bool {
         let without_content = |item: &Self| Self {
@@ -356,10 +364,12 @@ pub fn check_selection(
     match kind {
         Kind::FollowUp => Ok(()),
         _ if review_on.is_some() => Err(format!(
-            "review_on needs kind follow_up, because a {name} is never selected by date"
+            "review_on needs kind follow_up, because kind {name} is never selected by date: \
+             clear it with null"
         )),
         _ if waiting_on.is_some() => Err(format!(
-            "waiting_on needs kind follow_up, because a {name} never waits for anything"
+            "waiting_on needs kind follow_up, because kind {name} never waits for anything: \
+             clear it with null"
         )),
         _ => Ok(()),
     }

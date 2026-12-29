@@ -1,4 +1,4 @@
-//! Every open item in one project, due or not, and every closed one.
+//! Every open item in one project, due or not, every idea and every closed item.
 
 use std::cmp::Reverse;
 
@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::briefing::{Entry, due, shorten};
 use crate::record::{Item, Kind, Status};
-use crate::text::{detail, item_line, line, printable};
+use crate::text::{detail, item_line, line, marked, printable};
 use crate::waiting::Waits;
 
 /// Open items split by when they come up, each group in display order.
@@ -50,7 +50,7 @@ impl<'a> Listing<'a> {
             .collect();
         let (mut upcoming, mut other): (Vec<_>, Vec<_>) = items
             .iter()
-            .filter(|item| item.status == Status::Open && !due.iter().any(|d| d.id == item.id))
+            .filter(|item| item.is_open_work() && !due.iter().any(|d| d.id == item.id))
             .partition(|item| item.content.kind == Kind::FollowUp);
         let mut waiting: Vec<_> = upcoming.extract_if(.., |item| waits.holds(item)).collect();
         upcoming.sort_by_key(|item| (item.content.review_on, &item.id));
@@ -119,6 +119,58 @@ impl<'a> Listing<'a> {
     }
 }
 
+/// Open ideas, the newest first. No other view of open items has them.
+#[derive(Serialize)]
+pub struct Ideas<'a> {
+    project: &'a str,
+    as_of: Date,
+    items: Vec<IdeaRow>,
+}
+
+#[derive(Serialize)]
+struct IdeaRow {
+    #[serde(flatten)]
+    entry: Entry,
+    /// The local day.
+    created_on: Date,
+}
+
+impl<'a> Ideas<'a> {
+    pub fn new(project: &'a str, items: &[Item], today: Date, tz: &TimeZone) -> Self {
+        let mut ideas: Vec<_> = items
+            .iter()
+            .filter(|item| item.status == Status::Open && item.content.kind == Kind::Idea)
+            .collect();
+        ideas.sort_by_key(|item| Reverse((item.created, &item.id)));
+        let row = |item: &Item| IdeaRow {
+            entry: Entry::new(project, item, &Waits::default()),
+            created_on: item.created.to_zoned_datetime(tz.clone()).date(),
+        };
+        Self {
+            project,
+            as_of: today,
+            items: ideas.into_iter().map(row).collect(),
+        }
+    }
+
+    pub fn text(&self) -> String {
+        let mut out = match self.items.len() {
+            0 => {
+                return format!(
+                    "No ideas in {}. To save one, run: ravel idea \"Add dark mode\"\n",
+                    self.project
+                );
+            }
+            1 => format!("1 idea in {}\n\n", self.project),
+            n => format!("{n} ideas in {}\n\n", self.project),
+        };
+        for IdeaRow { entry, created_on } in &self.items {
+            out += &line(&created_on.to_string(), &entry.reference, &entry.title);
+        }
+        out
+    }
+}
+
 /// Closed items, the most recently closed first.
 #[derive(Serialize)]
 pub struct Closed<'a> {
@@ -167,7 +219,8 @@ impl<'a> Closed<'a> {
                 Some(date) => date.to_string(),
                 None => "no date".to_owned(),
             };
-            out += &line(&when, &row.entry.reference, &row.entry.title);
+            let title = marked(row.entry.kind, &row.entry.title);
+            out += &line(&when, &row.entry.reference, &title);
             if let Some(outcome) = &row.outcome {
                 let first = outcome.lines().next().unwrap_or_default();
                 let more = if first.len() < outcome.len() {

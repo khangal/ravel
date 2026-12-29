@@ -16,6 +16,7 @@ Use Ravel only when the user names it or uses a ref. Do not save something to Ra
 - A ref: `ravel show ATLAS-K7Q2 --json`, from any folder. Do this before searching files or asking what it is about. If Ravel has no such item, the name may belong to another tracker. Looking up an item is not permission to act on it.
 - What is due: `ravel context --json`. Also run it once when the session-start hook reports items, and mention them briefly.
 - What is open or planned: `ravel list --json`. What was finished: `ravel list --done --json`.
+- Ideas the user has not decided on, also called maybes or the backlog: `ravel idea --json`, only when they ask. Otherwise only search shows them. Do not bring them up as open work.
 - Find an item: `ravel search WORDS --json`. An item must hold every word, so one or two distinctive words find more. Closed items are included.
 - The conversation an item came from: if show has a session, tell the user to run `ravel resume ATLAS-K7Q2` in a terminal. Do not run it yourself, because it opens a new agent.
 - To hand an item to someone: `ravel share ATLAS-K7Q2` prints the text to paste. Give it to the user, who sends it. For a question, write a short message from the notes instead. When the user says who got it, run `ravel share ATLAS-K7Q2 --to NAME`, with `--review-on` if they name a day to check again. The item then waits for that person.
@@ -40,7 +41,7 @@ JSON
 ```
 
 - **title** names the task or the decision, not whom to ask: “Decide whether to keep the old audit logs”, not “Ask Bob about the audit logs”. Whom to ask goes into next, and into waiting_on once they were asked.
-- **kind** is follow_up for an action or check, decision for a choice and its reason, reference for a link, and inbox for a loose remark. Only a follow_up takes review_on or waiting_on.
+- **kind** is follow_up for an action or check, decision for a choice and its reason, reference for a link, and inbox for a loose remark. Use idea for something the user has not decided to do, as in “maybe”, “an idea” or “for the backlog”. Nothing brings an idea up again. Do not write into its body that it is undecided, because the kind says so and that changes. Only a follow_up takes review_on or waiting_on.
 - **review_on** is the first day to bring it up. Resolve words like “in two days” with the local date. Never guess a date.
 - **waiting_on** is what has to happen first, such as a deploy, an approval or another item. For another Ravel item, give only its ref. Ravel then brings this one back when that one is done. Add review_on only if the user names a day to check again.
 - **next** is the very next step, for when the title does not already say it.
@@ -80,6 +81,7 @@ TEXT
 ```
 
 - To postpone or correct an item, edit it. It keeps its ref. Use append to add a note, because body replaces all the text. Null clears a field.
+- When the user decides to do an idea, set its kind to follow_up, with review_on if they name a day. To put a task back among the ideas, give `{"kind": "idea", "review_on": null, "waiting_on": null}`, and append what it waited for, if anything. When the user drops an idea, close it with the reason.
 - When the user says that what an item waits for has happened, clear waiting_on with null. If wait_over is true, tell the user the item can go on.
 - Close an item only after verified completion or when the user says so, and give the outcome in one or two sentences. If it was closed by mistake, run `ravel reopen ATLAS-K7Q2 --json`.
 - If a command warns that an item has more than one version, two machines changed it. Run `ravel resolve ATLAS-K7Q2 --json`, tell the user what differs and ask which one to keep. Then run it again with `--keep` and that number. Never choose for them.

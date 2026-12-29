@@ -70,6 +70,7 @@ ravel show ATLAS-K7Q2 # one item in full
 ravel list            # every open item in this project, due or not
 ravel list --done     # what was closed, when and how it ended
 ravel search queue    # items with these words, closed ones included
+ravel idea            # ideas you have not decided on
 ravel projects        # every project with its due and open items
 ravel review --all    # everything due, grouped by project
 ```
@@ -80,6 +81,21 @@ Often you don't know the day, only what has to happen first. Say “save in rave
 
 - If it waits for another item, such as ATLAS-K7Q2, it comes back by itself when that one is done.
 - For a deploy or a person, say when it has happened, as in “2.4 is out, update ravel”. You can also give a day to check again.
+
+### Ideas you have not decided on
+
+```sh
+ravel idea "Add dark mode"    # save one
+ravel idea                    # list them
+```
+
+Or tell your agent “save this as an idea in ravel”, which can add notes. Ideas stay out of `ravel list`, the open count and every reminder. Only `ravel idea` and `ravel search` show them.
+
+- To do one, say “we're doing ATLAS-K7Q2”. It becomes a normal item with the same ref and notes.
+- To drop one, close it with the reason.
+- To move an item there, say “make ATLAS-K7Q2 an idea”. Its date is cleared.
+
+Ravel 0.9 and older cannot read a project that holds an idea. Update every machine before you save the first one.
 
 ### Ask someone else
 

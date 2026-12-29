@@ -58,6 +58,7 @@ An item starts with UTF-8 YAML front matter delimited by lines containing three 
 | inbox | Preserve a loose remark | Someone mentioned a migration risk |
 | reference | Keep an issue or document findable | Link to another team's issue |
 | decision | Preserve a choice and rationale | Keep blue for rollback |
+| idea | Keep something nobody has decided to do | Maybe add dark mode |
 
 Status is open or done. Default open. Completed items stay in place. A missing kind defaults to inbox on capture. Reject duplicate YAML keys, invalid dates, mismatched IDs, unsupported versions and empty titles. Never silently normalize broken input.
 
@@ -86,13 +87,15 @@ Normalize before writing or comparing. Trim the title, next and waiting_on. Conv
 | 2 | setup --refresh | Update the skill if it is installed, and nothing else |
 | 3 | search WORDS [--json] | Find the items in the project that hold every word, including done items |
 | 3 | search WORDS --all [--json] | The same in every project |
-| 3 | list [--json] | List every open item in the project, due or not |
+| 3 | list [--json] | List every open item in the project, due or not, except ideas |
 | 3 | list --done [--json] | List every closed item in the project, newest first |
+| 3 | idea TEXT [--json] | Save an idea with this title and return what capture returns |
+| 3 | idea [--json] | List the open ideas in the project, newest first |
 | 3 | edit REF --json | Read the fields to change on stdin and return id, ref, status, waiting_on, review_on and changed |
 | 3 | share REF [--to NAME] [--review-on DATE] | Print the item as a message for someone else, and with a name let it wait for them |
 | 3 | resume REF | Reopen the conversation the item was saved from, or show the item |
 | 3 | reopen REF --json | Open a closed item again and return id, ref, status, review_on and cleared |
-| 3 | projects [--json] | List every project with its due count, open count and folders on this machine |
+| 3 | projects [--json] | List every project with its due count, open count without ideas, and folders on this machine |
 | 3 | review --all [--json] | Explicit global review, including unassigned inbox once unbound capture exists |
 | 3 | project bind SLUG PATH | Add another checkout to an existing project |
 | 4 | store | Print the folder that holds the items |
@@ -137,6 +140,16 @@ A follow-up that waits is due when its review_on arrives, which then means the d
 Ravel knows that a wait is over only when waiting_on names another item and that item is done. All of the text must be a ref with its project, such as ATLAS-K7Q2. The item may be in another project, which is asked only whether that item is done. This is worked out on every read and never stored, so reopening the item starts the wait again. For anything else, someone has to clear waiting_on.
 
 Capture and edit write such a ref in capitals. They refuse one that matches no item or several, and an item that waits for itself, because a typo would wait forever. A ref whose project is not in the store is plain text, because other trackers use names of the same shape. If the item cannot be read later, warn on stderr and keep waiting.
+
+## Ideas
+
+An idea is an item that nobody has decided to do. Nothing brings it up, however old it is. Context, review, list, the open count of projects and the session-start hook leave open ideas out and do not say that there are any. Only idea, search, and commands that name the item show them.
+
+Idea takes one or more words and joins them with spaces. It refuses text that is the ref of an item in the store, because someone who types one wants that item. Without words it returns project, as_of and items, each with the fields of a briefing record and created_on, the local day. Ideas is another name for the command.
+
+Edit turns an idea into a follow_up and back, keeping the ref and the text. An idea has no review_on or waiting_on, so clear them in the same edit. Edit refuses otherwise and never drops them by itself. A closed idea stays among the closed items. Where search and list --done print text, they add “(idea)” to the title.
+
+Versions before this kind existed report an item of kind idea as malformed, which stops every view of that project until they are updated.
 
 ## Search
 
@@ -199,6 +212,6 @@ When the items of a project cannot be read, print a fixed sentence asking the ag
 ## Briefing rules
 
 1. Select open follow-ups with review_on absent or on/before the local date. Leave out one that has waiting_on and no date, and include one whose wait is over whatever its date. Sort dated items earliest first, then undated by creation time. Break ties by ID.
-2. Append open inbox entries at least three local calendar days old, oldest first. Exclude decisions, references and all done records. Global review applies the same rules across projects and includes every unassigned open inbox entry immediately.
+2. Append open inbox entries at least three local calendar days old, oldest first. Exclude decisions, references, ideas and all done records. Global review applies the same rules across projects and includes every unassigned open inbox entry immediately.
 3. Return at most five records with id, ref, kind, title, next, waiting_on, wait_over and review_on. Limit title, next and waiting_on to 160 Unicode characters, ending a shortened one with an ellipsis. Wait_over is true when the item that waiting_on names is done. Return project, as_of, items, omitted count and waiting count. Global review adds a project field per record. Fetch body via show only when needed.
 4. Reading never marks items seen or done. A due item stays eligible on every new session until completed. Agents should mention it once per session. Context never fetches Git or contacts an external service.

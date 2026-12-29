@@ -25,6 +25,7 @@ Exit when a fresh process can retrieve Monday's saved context on Wednesday and c
 - [x] Let an item name its next step and what it waits for. Bring it back when the item it waits for is done.
 - [x] Record the conversation an item was saved from and reopen it with resume. Show the item when that conversation is not on this machine.
 - [x] Print an item as a message for someone who does not use Ravel. Leave sending it to the user.
+- [x] Keep ideas that nobody has decided on out of every list, count and reminder. Turn one into work, and back, without changing its ref.
 - [ ] Add unbound inbox capture and project bind. Include the unassigned inbox in review and search. Implement a second binding for an existing project on a different machine.
 - [x] Capture a colleague's comment with no date and a GitLab issue with its URL. Find each by a few words. Verify an old inbox entry surfaces and a reference remains searchable without becoming a nag.
 - [x] Test five-item cap, omitted count and local date boundaries in Asia/Ulaanbaatar. Keep cross-project review opt-in.

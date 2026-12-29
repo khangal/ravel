@@ -46,6 +46,14 @@ pub fn line(when: &str, reference: &str, title: &str) -> String {
     format!("  {when:<10}  {reference}  {}\n", printable(title))
 }
 
+/// A title among those of other items, where an idea could pass for work.
+pub fn marked(kind: Kind, title: &str) -> String {
+    match kind {
+        Kind::Idea => format!("{title} (idea)"),
+        _ => title.to_owned(),
+    }
+}
+
 /// Stored text may come from other tools, so never let it drive the terminal.
 pub fn printable(text: &str) -> String {
     let unsafe_char = |c: char| {

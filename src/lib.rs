@@ -38,14 +38,14 @@ use briefing::Briefing;
 use change::Edit;
 use config::Config;
 use conflict::Conflict;
-use listing::{Closed, Listing};
+use listing::{Closed, Ideas, Listing};
 use overview::Survey;
 use record::{Capture, Item, Status};
 use reference::Reference;
 use search::{Found, Query};
 use session::Session;
 use store::Project;
-use text::{full_text, short_path};
+use text::{full_text, printable, short_path};
 use waiting::Waits;
 
 pub use env::Env;
@@ -55,7 +55,7 @@ const MAX_INPUT: u64 = 1024 * 1024;
 
 const CAPTURE_HELP: &str = r#"Fields (only title is required):
   title       One line
-  kind        follow_up, inbox, reference or decision (default: inbox)
+  kind        follow_up, inbox, reference, decision or idea (default: inbox)
   body        Markdown: the reason, conditions and context
   next        One line: the very next step, if the title does not say it
   waiting_on  One line: what has to happen first (follow_up only). A ref such
@@ -78,7 +78,7 @@ Example:
 
 const EDIT_HELP: &str = r#"Give only the fields to change. Use null to clear one.
   title       One line
-  kind        follow_up, inbox, reference or decision
+  kind        follow_up, inbox, reference, decision or idea
   body        Replaces the whole text
   append      Adds a paragraph to the end of the text
   next        One line: the very next step
@@ -94,6 +94,11 @@ Example:
   ravel edit ATLAS-K7Q2 --json <<'JSON'
   {"review_on": "2027-01-04"}
   JSON"#;
+
+const IDEA_HELP: &str = "\
+An idea is something you have not decided to do. Only this command and search
+show it, and nothing reminds you of it. To decide on one, change its kind to
+follow_up with ravel edit. To drop one, close it with ravel done.";
 
 const SEARCH_HELP: &str = "\
 An item matches when it holds every word, in any order and any case. Closed
@@ -202,6 +207,19 @@ enum Command {
         /// List closed items instead, newest first
         #[arg(long)]
         done: bool,
+        /// Print one JSON object instead of text
+        #[arg(long)]
+        json: bool,
+        /// Use this project instead of the current directory's
+        #[arg(short, long, value_name = "SLUG")]
+        project: Option<String>,
+    },
+    /// Save an idea you have not decided on, or list the ones there are
+    #[command(alias = "ideas", after_help = IDEA_HELP)]
+    Idea {
+        /// The idea in one line. Leave it out to list them
+        #[arg(value_name = "TEXT")]
+        words: Vec<String>,
         /// Print one JSON object instead of text
         #[arg(long)]
         json: bool,
@@ -407,6 +425,17 @@ fn execute(
             json,
             project,
         } => return list(env, done, Scope { json, project }, warnings),
+        Command::Idea {
+            words,
+            json,
+            project,
+        } => {
+            let scope = Scope { json, project };
+            return match words.is_empty() {
+                true => ideas(env, scope, warnings),
+                false => save_idea(env, &words.join(" "), scope, warnings),
+            };
+        }
         Command::Search {
             words,
             all,
@@ -757,6 +786,43 @@ fn list(env: &Env, done: bool, scope: Scope, warnings: &mut Vec<String>) -> Resu
         json!(listing.output()).to_string()
     } else {
         listing.text()
+    })
+}
+
+fn ideas(env: &Env, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+    warn_unknown_zone(env, warnings);
+    let json = scope.json;
+    let project = required(env, scope, warnings)?;
+    warnings.extend(project.conflict_warnings()?);
+    let items = project.scan()?.complete(&project.slug)?;
+    let ideas = Ideas::new(&project.slug, &items, env.now.date(), env.now.time_zone());
+    Ok(match json {
+        true => json!(ideas).to_string(),
+        false => ideas.text(),
+    })
+}
+
+fn save_idea(env: &Env, text: &str, scope: Scope, warnings: &mut Vec<String>) -> Result<String> {
+    let json = scope.json;
+    let project = required(env, scope, warnings)?;
+    // Someone who types a ref here wants to see or change that item.
+    if let Some((owner, id)) = waiting::named(&project, text)? {
+        let name = reference::short(&owner.slug, &id);
+        return Err(Error::invalid(format!(
+            "{name} is an item already: run ravel show {name} to see it, or change its \
+             kind with ravel edit"
+        )));
+    }
+    // The same checks as for any other item.
+    let input = json!({"kind": "idea", "title": text}).to_string();
+    let saved = capture(env, &project, &mut input.as_bytes())?;
+    Ok(match json {
+        true => saved.to_string(),
+        false => format!(
+            "Saved {} as an idea: {}",
+            saved["ref"].as_str().unwrap_or_default(),
+            printable(text.trim())
+        ),
     })
 }
 

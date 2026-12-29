@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::briefing::shorten;
 use crate::record::{Item, Kind, Status};
 use crate::reference;
-use crate::text::{detail, line, printable, unreadable_text};
+use crate::text::{detail, line, marked, printable, unreadable_text};
 
 /// How many words to show before the one that matched.
 const LEAD: usize = 8;
@@ -137,7 +137,7 @@ impl Found {
                 Status::Open => "open",
                 Status::Done => "done",
             };
-            out += &line(status, &row.reference, &row.title);
+            out += &line(status, &row.reference, &marked(row.kind, &row.title));
             if let Some(excerpt) = &row.excerpt {
                 out += &detail(&printable(excerpt));
             }

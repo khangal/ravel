@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::briefing::{Entry, due, page};
 use crate::config::Config;
 use crate::error::{Error, Result};
-use crate::record::{Item, Status};
+use crate::record::Item;
 use crate::store::{self, Project};
 use crate::text::{item_line, short_path, unreadable_text};
 use crate::waiting::Waits;
@@ -83,10 +83,7 @@ impl Survey {
         let row = |(slug, items): &(String, Vec<Item>)| Row {
             project: slug.clone(),
             due: self.due(slug, items, today, tz).len(),
-            open: items
-                .iter()
-                .filter(|item| item.status == Status::Open)
-                .count(),
+            open: items.iter().filter(|item| item.is_open_work()).count(),
             paths: config
                 .bindings()
                 .filter(|(bound, _)| bound == slug)

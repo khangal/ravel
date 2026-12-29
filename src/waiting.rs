@@ -74,7 +74,7 @@ fn is_done(project: &Project, text: &str) -> Result<bool> {
 }
 
 /// The item a text names, if all of it is a ref such as ATLAS-K7Q2.
-fn named(project: &Project, text: &str) -> Result<Option<(Project, String)>> {
+pub fn named(project: &Project, text: &str) -> Result<Option<(Project, String)>> {
     let Ok(reference) = Reference::parse(text) else {
         return Ok(None);
     };
@@ -82,7 +82,7 @@ fn named(project: &Project, text: &str) -> Result<Option<(Project, String)>> {
         (_, Some(slug)) => slug,
         (Reference::Id(_), _) => {
             return Err(Error::invalid(
-                "waiting_on takes another item by its ref, such as ATLAS-K7Q2",
+                "name another item by its ref, such as ATLAS-K7Q2, not by its full ID",
             ));
         }
         // Four letters without a project are more likely a word or a name.
